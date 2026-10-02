@@ -60,6 +60,13 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
 - `src/ur.h`, `src/ur.cpp`: rules engine. `State` is always from the perspective of
   the player to move (side 0); `apply` returns the next position from the next mover's
   perspective (flipped unless an extra turn was earned).
+- `src/index.h`, `src/index.cpp`: dense per-class state numbering (see header comment).
+- `src/solver.h`, `src/solver.cpp`: value iteration per class pair; value files
+  `data/values_X_Y.bin` (32-byte header, then doubles in index order).
+- `src/sim.h`, `src/sim.cpp`: Monte Carlo play with optimal/random/greedy policies.
+- `src/main.cpp`: the `ur` CLI (solve, check, sim, query, dump; run `./build/ur` for usage).
+- `tools/verify_small.py`: independent Python rules + policy iteration on small classes.
+- `PROGRESS.md`: running log of results and decisions.
 - `tests/test_rules.cpp`: targeted tests per rule.
 - `tests/test_reference.cpp`: differential test against an independent naive
   implementation over 20k random games. Keep it passing on any engine change.
@@ -70,3 +77,5 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
   rule above needs tests, including edge cases (blocked rosette, exact exit, no-move pass).
 - Commit at meaningful checkpoints with clear messages.
 - Large generated files (solved tables, etc.) go in `data/` and are not committed.
+- While a long `./build/ur` job is running, build with `make BUILD=build-dev` so the
+  running binary isn't overwritten.
