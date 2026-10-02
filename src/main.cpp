@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <thread>
 
 #include "index.h"
 #include "sim.h"
@@ -15,11 +16,13 @@ using namespace ur;
 
 namespace {
 
-const std::string kDataDir = "data";
+// Value files live in data/ unless UR_DATA names another directory.
+const std::string kDataDir = std::getenv("UR_DATA") ? std::getenv("UR_DATA") : "data";
 
 void usage() {
     std::cerr << "usage:\n"
-                 "  ur solve [N=7] [tol=1e-13]  solve every class with x, y <= N, in order;\n"
+                 "  ur solve [N=7] [tol=1e-13] [threads=all cores]\n"
+                 "                              solve every class with x, y <= N, in order;\n"
                  "                              pairs already saved in data/ are loaded\n"
                  "  ur check [N=7]              Bellman residual and value range over all\n"
                  "                              solved classes with x, y <= N\n"
@@ -52,10 +55,11 @@ bool loadPair(Solver& solver, int x, int y) {
     return solver.load(kDataDir, x, y) && solver.load(kDataDir, y, x);
 }
 
-int solve(int n, double tol) {
+int solve(int n, double tol, int threads) {
     mkdir(kDataDir.c_str(), 0755);
     Indexer ix;
     Solver solver(ix);
+    solver.setThreads(threads);
     std::printf("%-8s %12s %7s %10s %10s  %s\n", "pair", "states", "sweeps", "seconds",
                 "delta", "V(start)");
     forEachPair(n, [&](int x, int y) {
@@ -323,7 +327,9 @@ int main(int argc, char** argv) {
         usage();
         return 2;
     }
-    if (cmd == "solve") return solve(n, argc > 3 ? std::atof(argv[3]) : 1e-13);
+    if (cmd == "solve")
+        return solve(n, argc > 3 ? std::atof(argv[3]) : 1e-13,
+                     argc > 4 ? std::atoi(argv[4]) : int(std::thread::hardware_concurrency()));
     if (cmd == "check") return check(n);
     if (cmd == "sim")
         return sim(n, argc > 3 ? std::atol(argv[3]) : 100000,

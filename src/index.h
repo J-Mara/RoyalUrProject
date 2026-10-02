@@ -39,7 +39,14 @@ public:
 
     // Calls fn(index, state) for every state of the class, in index order.
     template <typename Fn>
-    void forEach(int x, int y, Fn&& fn) const;
+    void forEach(int x, int y, Fn&& fn) const {
+        forEachInCodes(x, y, 0, kShared, fn);
+    }
+
+    // Same, restricted to shared-row codes [codeBegin, codeEnd): a contiguous index
+    // range, so disjoint code ranges can be processed in parallel.
+    template <typename Fn>
+    void forEachInCodes(int x, int y, int codeBegin, int codeEnd, Fn&& fn) const;
 
 private:
     static int privateMask(uint16_t board) { return (board & 0xF) | (board >> 12) << 4; }
@@ -63,10 +70,10 @@ private:
 };
 
 template <typename Fn>
-void Indexer::forEach(int x, int y, Fn&& fn) const {
-    uint32_t i = 0;
+void Indexer::forEachInCodes(int x, int y, int codeBegin, int codeEnd, Fn&& fn) const {
+    uint32_t i = sharedBase_[x][y][codeBegin];
     State s;
-    for (int code = 0; code < kShared; ++code) {
+    for (int code = codeBegin; code < codeEnd; ++code) {
         if (sharedBase_[x][y][code + 1] == sharedBase_[x][y][code]) continue;
         int mine = sharedMasks_[code][0], theirs = sharedMasks_[code][1];
         int lm = limit(x, __builtin_popcount(mine)), lt = limit(y, __builtin_popcount(theirs));

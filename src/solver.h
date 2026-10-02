@@ -30,9 +30,10 @@ public:
     std::vector<double>& values(int x, int y) { return values_[x][y]; }
     const std::vector<double>& values(int x, int y) const { return values_[x][y]; }
 
-    // V(s); s's class must be loaded.
+    // V(s); s's class must be loaded. Values are read and written with relaxed atomics
+    // (plain loads and stores on arm64/x86-64) so parallel sweeps are well-defined.
     double value(const State& s) const {
-        return values_[unscored(s, 0)][unscored(s, 1)][ix_.index(s)];
+        return loadValue(values_[unscored(s, 0)][unscored(s, 1)][ix_.index(s)]);
     }
     // Win probability for the player making move m in s.
     double moveValue(const State& s, const Move& m) const;
@@ -40,6 +41,9 @@ public:
     double bellman(const State& s) const;
     // The best move for s and roll (index into legalMoves(s, roll)), or -1 if none.
     int bestMove(const State& s, int roll) const;
+
+    // Worker threads for sweeps of large classes (1 = serial, exact Gauss-Seidel order).
+    void setThreads(int n) { threads_ = n < 1 ? 1 : n; }
 
     struct Stats {
         int sweeps = 0;
@@ -55,8 +59,17 @@ public:
     void save(const std::string& dir, int x, int y) const;
 
 private:
-    double sweep(int x, int y);
+    static double loadValue(const double& d) {
+        double out;
+        __atomic_load(&d, &out, __ATOMIC_RELAXED);
+        return out;
+    }
+    static void storeValue(double& d, double v) { __atomic_store(&d, &v, __ATOMIC_RELAXED); }
 
+    double sweep(int x, int y);
+    double sweepCodes(int x, int y, int codeBegin, int codeEnd);
+
+    int threads_ = 1;
     const Indexer& ix_;
     std::vector<std::vector<std::vector<double>>> values_;
 };

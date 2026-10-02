@@ -1,5 +1,7 @@
 #include "solver.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -7,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 
 namespace ur {
 
@@ -67,15 +70,35 @@ int Solver::bestMove(const State& s, int roll) const {
     return best;
 }
 
-double Solver::sweep(int x, int y) {
+double Solver::sweepCodes(int x, int y, int codeBegin, int codeEnd) {
     std::vector<double>& v = values_[x][y];
     double delta = 0;
-    ix_.forEach(x, y, [&](uint32_t i, const State& s) {
+    ix_.forEachInCodes(x, y, codeBegin, codeEnd, [&](uint32_t i, const State& s) {
         double nv = bellman(s);
-        delta = std::max(delta, std::fabs(nv - v[i]));
-        v[i] = nv;
+        delta = std::max(delta, std::fabs(nv - loadValue(v[i])));
+        storeValue(v[i], nv);
     });
     return delta;
+}
+
+double Solver::sweep(int x, int y) {
+    if (threads_ == 1 || ix_.classSize(x, y) < 200000) return sweepCodes(x, y, 0, kShared);
+    // Threads take small batches of shared-row codes from a common counter, so fast
+    // and slow cores stay balanced. Each thread updates its batch in place and sees
+    // other threads' updates as they land (asynchronous Gauss-Seidel), which still
+    // converges to the same fixed point.
+    constexpr int kBatch = 16;
+    std::atomic<int> next{0};
+    std::vector<double> deltas(size_t(threads_), 0.0);
+    std::vector<std::thread> pool;
+    for (int t = 0; t < threads_; ++t)
+        pool.emplace_back([&, t] {
+            for (int c; (c = next.fetch_add(kBatch)) < kShared;)
+                deltas[size_t(t)] =
+                    std::max(deltas[size_t(t)], sweepCodes(x, y, c, std::min(c + kBatch, kShared)));
+        });
+    for (auto& th : pool) th.join();
+    return *std::max_element(deltas.begin(), deltas.end());
 }
 
 Solver::Stats Solver::solvePair(int x, int y, double tol, bool verbose) {

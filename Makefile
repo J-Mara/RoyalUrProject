@@ -1,7 +1,7 @@
 # Ad-hoc re-signing after link works around the old (clang 12) linker producing
 # binaries that current macOS kills on launch. Harmless once the toolchain is updated.
 CXX      := clang++
-CXXFLAGS := -std=c++17 -O3 -Wall -Wextra -Wpedantic -MMD -MP
+CXXFLAGS := -std=c++17 -O3 -Wall -Wextra -Wpedantic -MMD -MP -pthread
 BUILD    := build
 
 SRC_LIB   := $(filter-out src/main.cpp,$(wildcard src/*.cpp))
