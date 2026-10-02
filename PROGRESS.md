@@ -7,20 +7,23 @@ of "Status"; details below.
 
 - **Built and verified:** rules engine, dense state index, value-iteration solver,
   independent Python verifier, Monte Carlo checks, `ur query`.
-- **Solving:** full 7×7 solve running (`./build/ur solve 7`, logs in `data/solve.log`
-  and `data/solve_progress.log`). See "Solve results" below.
+- **Solving:** full 7×7 solve running (`./build/ur solve 7 1e-13 8`, logs in
+  `data/solve.log` and `data/solve_progress.log`). Pairs up to (3,6) were solved
+  serially; I then added multithreaded sweeps (~4× faster), verified them against the
+  serial results, and restarted the remaining pairs with 8 threads.
 
 ## What exists
 
 | Command | What it does |
 |---|---|
 | `make test` | 21 tests: rules, differential vs naive engine, index bijection/round-trip on all 137,870,097 states |
-| `./build/ur solve N` | solve all classes with x, y ≤ N; resumes from `data/values_X_Y.bin` |
+| `./build/ur solve N [tol] [threads]` | solve all classes with x, y ≤ N; resumes from `data/values_X_Y.bin`; `UR_DATA=dir` to use another directory |
 | `./build/ur check N` | max Bellman residual and value range over solved classes, V(start) per game size |
 | `./build/ur sim N [games] [seed]` | Monte Carlo: self-play vs predicted V; optimal vs random/greedy |
 | `./build/ur query MINE THEIRS MW TW` | all move values for every roll, e.g. `./build/ur query 1,6 5,9 2 2` |
 | `./build/ur stats N` | best vs second-best gap histogram; greedy agreement rate |
 | `./build/ur dump X Y` | every state of a class with its value (text) |
+| `python3 tools/compare_values.py A B` | max difference between value files in two data directories |
 | `python3 tools/verify_small.py` | independent re-implementation + policy iteration on (1,1) exact, (1,2), (2,1), (2,2) |
 
 Note: a class (x, y) is exactly the set of positions of a game where the sides have x
@@ -43,6 +46,11 @@ of a k-piece game.
    - 3-piece: self-play 0.51508 vs V 0.51620 (z = −0.71); 200 random states: mean z² = 1.016.
    - 4-piece: self-play 0.51513 vs V 0.51616 (z = −0.65); 200 random states: mean z² = 1.037.
    - Mean z² ≈ 1 is what correct values predict; a biased solver would inflate it.
+5. **Convergence error:** each sweep shrinks the change by a factor ρ ≈ 0.73–0.85
+   (estimated from the progress log), so stopping at a change < 1e-13 leaves an
+   estimated error of about delta·ρ/(1−ρ) ≈ 2–5e-13 per pair.
+6. **Parallel vs serial solver:** re-solving every class ≤ 4 with 7 threads matches
+   the serial values to within 1.7e-13 (consistent with item 5), at ~4× the speed.
 
 ## Solve results
 
@@ -67,6 +75,10 @@ Per-pair timings: `data/solve.log` (copied below when the run finishes).
 
 - Doubles for values, convergence tolerance 1e-13 on the max per-sweep change.
 - Initial values 0.5.
+- Added multithreading mid-run because the projected serial time was ~1 h for the
+  big pairs. The parallel sweep is asynchronous Gauss-Seidel (threads see each
+  other's updates as they land), so results are reproducible only to ~1e-13, not
+  bit-for-bit. Classes smaller than 200k states still sweep serially.
 - Bugs/workarounds: the Makefile's test binary name clashed with its object
   directory (fixed); old linker output needs ad-hoc re-signing (Makefile does it).
 - While the solve runs, development builds go to `build-dev/` (`make BUILD=build-dev`)
