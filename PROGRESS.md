@@ -5,12 +5,14 @@ of "Status"; details below.
 
 ## Status
 
-- **Built and verified:** rules engine, dense state index, value-iteration solver,
-  independent Python verifier, Monte Carlo checks, `ur query`.
-- **Solving:** full 7×7 solve running (`./build/ur solve 7 1e-13 8`, logs in
-  `data/solve.log` and `data/solve_progress.log`). Pairs up to (3,6) were solved
-  serially; I then added multithreaded sweeps (~4× faster), verified them against the
-  serial results, and restarted the remaining pairs with 8 threads.
+- **The full 7×7 game is solved.** All 49 classes, 137,870,097 states, values in
+  `data/values_X_Y.bin` (1.0 GB, not committed). First-player win probability of the
+  standard 7-piece game with optimal play: **0.515404732508**.
+- Wall time: ~2.5 min serial for pairs up to (3,6), then ~11 min with 8 threads for the
+  rest (per-pair table below).
+- Full-game checks pass (residual, simulation); see "Verification".
+- In progress: re-solving everything at a 50× tighter tolerance (2e-15) to measure
+  the real error of the main solution and to settle two near-tie decisions.
 
 ## What exists
 
@@ -54,7 +56,8 @@ of a k-piece game.
 
 ## Solve results
 
-V(start) = probability that the first player wins the k-piece game with optimal play:
+V(start) = probability that the first player wins the k-piece game with optimal play
+(class (k, k) with every piece waiting):
 
 | k | V(start) |
 |---|---|
@@ -62,14 +65,45 @@ V(start) = probability that the first player wins the k-piece game with optimal 
 | 2 | 0.518572907496 |
 | 3 | 0.516201102238 |
 | 4 | 0.516159233557 |
+| 5 | 0.516026115570 |
+| 6 | 0.515731684032 |
+| **7** | **0.515404732508** |
 
-Decision analysis for classes x, y ≤ 4 (`ur stats 4`): 9,241,239 decisions with ≥ 2
-legal moves. Smallest gap between the best and second-best move is in (1e-10, 1e-8] (3
-decisions); no exact or near ties below 1e-10, so solver error (~1e-13) cannot flip any
-choice. A capture > rosette > bear off > advance-furthest greedy rule picks a best move
-in 70.6% of decisions.
+Per-pair solve (tolerance 1e-13; pairs from (4,5) on used 8 threads):
 
-Per-pair timings: `data/solve.log` (copied below when the run finishes).
+| pair | states | sweeps | seconds |
+|---|---|---|---|
+| (3,6) serial | 3,136,128 | 180 | 80.0 |
+| (4,5) | 4,841,370 | 151 | 21.9 |
+| (3,7) | 4,375,872 | 200 | 25.9 |
+| (4,6) | 7,866,840 | 168 | 40.0 |
+| (5,5) | 4,764,795 | 146 | 21.1 |
+| (4,7) | 10,662,504 | 181 | 58.7 |
+| (5,6) | 14,999,784 | 160 | 74.3 |
+| (5,7) | 19,794,744 | 174 | 109.4 |
+| (6,6) | 11,475,388 | 161 | 59.2 |
+| (6,7) | 29,598,456 | 168 | 163.5 |
+| (7,7) | 18,746,644 | 170 | 106.2 |
+
+(Smaller pairs: `data/solve.log`.)
+
+### Full-game checks
+
+- `ur check 7`: max Bellman residual over all 137.9M states **8.1e-14**; all values
+  in [0.000026, 0.999981].
+- `ur sim 7 200000`: self-play from the start 0.51433 vs V 0.51540 (z = −0.96);
+  200 random states × 1000 games: mean z² = 1.011, max |z| = 2.61.
+- Optimal vs random: optimal wins 99.9% (either seat). Optimal vs greedy: 96.5% as
+  first player, 95.7% as second. (Greedy almost never enters new pieces voluntarily,
+  so it is a weak baseline.)
+- `ur stats 7`: 526,203,867 decisions with ≥ 2 legal moves (plus 23.5M forced moves).
+  Gap between best and second-best move: 68.1% > 1e-2, 31.5% in (1e-4, 1e-2],
+  0.40% in (1e-6, 1e-4], 22,186 in (1e-8, 1e-6], 226 in (1e-10, 1e-8], **2** in
+  (1e-12, 1e-10], none below. Greedy picks a best move in 59.1% of decisions.
+- The 2 near ties (gap 5.1e-11 and 4.0e-11):
+  - `ur query 1,2,6,7,11,12 2,3,9,13 0 0`, roll 4: 1→5 vs bearing off from 11
+  - `ur query 1,2,3,4,7,12,13 13 0 0`, roll 2: 4→6 vs 12→14 (rosette)
+  Being checked against the tighter re-solve.
 
 ## Decisions made on my own
 

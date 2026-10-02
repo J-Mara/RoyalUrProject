@@ -212,6 +212,17 @@ int stats(int n) {
                         }
                     }
                     double gap = best - second;
+                    if (gap <= 1e-10) {
+                        auto squares = [](uint16_t b) {
+                            std::string out;
+                            for (int sq = 1; sq <= kPathLen; ++sq)
+                                if (b >> (sq - 1) & 1) out += (out.empty() ? "" : ",") + std::to_string(sq);
+                            return out.empty() ? std::string("-") : out;
+                        };
+                        std::printf("near tie (gap %.2e): ur query %s %s %d %d, roll %d\n", gap,
+                                    squares(s.board[0]).c_str(), squares(s.board[1]).c_str(),
+                                    s.waiting[0], s.waiting[1], roll);
+                    }
                     int b = 0;
                     while (b < kBuckets && gap > kEdges[b]) ++b;
                     ++gapCount[b];
