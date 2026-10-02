@@ -66,8 +66,10 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
 - `src/sim.h`, `src/sim.cpp`: Monte Carlo play with optimal/random/greedy policies.
 - `src/main.cpp`: the `ur` CLI (solve, check, sim, query, dump; run `./build/ur` for usage).
 - `tools/verify_small.py`: independent Python rules + policy iteration on small classes.
+- `tools/compare_values.py`: max difference between value files in two data dirs.
 - `PROGRESS.md`: running log of results and decisions.
 - `tests/test_rules.cpp`: targeted tests per rule.
+- `tests/test_index.cpp`, `tests/test_solver.cpp`: index bijection; solver regression.
 - `tests/test_reference.cpp`: differential test against an independent naive
   implementation over 20k random games. Keep it passing on any engine change.
 

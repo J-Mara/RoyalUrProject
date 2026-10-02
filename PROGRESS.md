@@ -10,15 +10,15 @@ of "Status"; details below.
   standard 7-piece game with optimal play: **0.515404732508**.
 - Wall time: ~2.5 min serial for pairs up to (3,6), then ~11 min with 8 threads for the
   rest (per-pair table below).
-- Full-game checks pass (residual, simulation); see "Verification".
-- In progress: re-solving everything at a 50× tighter tolerance (2e-15) to measure
-  the real error of the main solution and to settle two near-tie decisions.
+- All full-game checks pass (residual, independent re-solve at a 50× tighter
+  tolerance, 1M-game simulation, near-tie analysis); see "Full-game checks".
+- Autonomous run finished: the stopping condition "full 7×7 solved" was reached.
 
 ## What exists
 
 | Command | What it does |
 |---|---|
-| `make test` | 21 tests: rules, differential vs naive engine, index bijection/round-trip on all 137,870,097 states |
+| `make test` | 23 tests: rules, differential vs naive engine, index bijection/round-trip on all 137,870,097 states, solver regression |
 | `./build/ur solve N [tol] [threads]` | solve all classes with x, y ≤ N; resumes from `data/values_X_Y.bin`; `UR_DATA=dir` to use another directory |
 | `./build/ur check N` | max Bellman residual and value range over solved classes, V(start) per game size |
 | `./build/ur sim N [games] [seed]` | Monte Carlo: self-play vs predicted V; optimal vs random/greedy |
@@ -103,7 +103,18 @@ Per-pair solve (tolerance 1e-13; pairs from (4,5) on used 8 threads):
 - The 2 near ties (gap 5.1e-11 and 4.0e-11):
   - `ur query 1,2,6,7,11,12 2,3,9,13 0 0`, roll 4: 1→5 vs bearing off from 11
   - `ur query 1,2,3,4,7,12,13 13 0 0`, roll 2: 4→6 vs 12→14 (rosette)
-  Being checked against the tighter re-solve.
+  Re-solving at tolerance 2e-15 gives the same gaps (5.10e-11, 4.02e-11) and the
+  same best moves (bear off from 11; 4→6), so these are real differences, ~100× the
+  solution error. **Every decision in the game has a unique best move.**
+- **Tight re-solve** (all classes, tolerance 2e-15, 168–200 sweeps per big pair, ~12
+  min): max difference from the main 1e-13 solution over all 137.9M values is
+  **5.1e-13**, matching the predicted error. V(start, 7 pieces) = 0.515404732509 at
+  the tighter tolerance.
+- `ur sim 7 1000000 42`: self-play 0.51516 vs V 0.51540 (z = −0.50); 200 random
+  states × 5000 games: mean z² = 1.074. Earlier runs all had slightly negative
+  self-play z; pooled over 1.2M games z ≈ −0.84, so no evidence of bias.
+- `make test` now also re-solves classes ≤ 2 (serial and threaded) and checks values
+  against the independently verified ones.
 
 ## Decisions made on my own
 
@@ -117,3 +128,14 @@ Per-pair solve (tolerance 1e-13; pairs from (4,5) on used 8 threads):
   directory (fixed); old linker output needs ad-hoc re-signing (Makefile does it).
 - While the solve runs, development builds go to `build-dev/` (`make BUILD=build-dev`)
   so the running solver's binary is never overwritten.
+
+## Suggested next steps (for Jordan)
+
+- Decide whether you want an explicit policy file (e.g. best from-square per state
+  and roll, ~4 bits × 4 rolls per state ≈ 276 MB) in addition to the value files; it's
+  an on-disk format decision, so I left it for you.
+- Explore strategy questions with `ur query` / `ur stats` (e.g. when is it right to
+  give up the central rosette, how often captures are wrong).
+- Compare against published results when you're ready (CLAUDE.md still forbids me
+  from looking them up).
+- Optional cleanup: update the Command Line Tools and drop the codesign workaround.

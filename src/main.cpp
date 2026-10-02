@@ -297,13 +297,13 @@ int query(char** argv) {
         for (const Move& m : list) best = std::max(best, solver.moveValue(s, m));
         for (const Move& m : list) {
             double v = solver.moveValue(s, m);
-            std::printf("  %s%d->%s%s%s %.6f", v >= best - 1e-9 ? "*" : "", m.from,
+            std::printf("  %s%d->%s%s%s %.6f", v >= best - 1e-12 ? "*" : "", m.from,
                         m.to == kExit ? "off" : std::to_string(m.to).c_str(),
                         m.capture ? "x" : "", m.extraTurn ? "+" : "", v);
         }
         std::printf("\n");
     }
-    std::printf("(* best within 1e-9, x capture, + extra turn; values are P(X wins))\n");
+    std::printf("(* best within 1e-12, x capture, + extra turn; values are P(X wins))\n");
     return 0;
 }
 

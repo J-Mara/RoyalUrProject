@@ -44,6 +44,8 @@ public:
 
     // Worker threads for sweeps of large classes (1 = serial, exact Gauss-Seidel order).
     void setThreads(int n) { threads_ = n < 1 ? 1 : n; }
+    // Classes smaller than this always sweep serially (threads cost more than they save).
+    void setMinParallelSize(uint32_t n) { minParallelSize_ = n; }
 
     struct Stats {
         int sweeps = 0;
@@ -70,6 +72,7 @@ private:
     double sweepCodes(int x, int y, int codeBegin, int codeEnd);
 
     int threads_ = 1;
+    uint32_t minParallelSize_ = 200000;
     const Indexer& ix_;
     std::vector<std::vector<std::vector<double>>> values_;
 };

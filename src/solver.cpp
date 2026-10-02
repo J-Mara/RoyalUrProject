@@ -82,7 +82,7 @@ double Solver::sweepCodes(int x, int y, int codeBegin, int codeEnd) {
 }
 
 double Solver::sweep(int x, int y) {
-    if (threads_ == 1 || ix_.classSize(x, y) < 200000) return sweepCodes(x, y, 0, kShared);
+    if (threads_ == 1 || ix_.classSize(x, y) < minParallelSize_) return sweepCodes(x, y, 0, kShared);
     // Threads take small batches of shared-row codes from a common counter, so fast
     // and slow cores stay balanced. Each thread updates its batch in place and sees
     // other threads' updates as they land (asynchronous Gauss-Seidel), which still
