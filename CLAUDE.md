@@ -1,0 +1,63 @@
+# Royal Game of Ur — Optimal Strategy
+
+## Goal
+
+Compute the optimal policy for the Royal Game of Ur under the Finkel rules below:
+for every reachable game state and every dice roll, the move that maximizes the
+probability of the player to move winning the game.
+
+## Ground rules for Claude
+
+- **Do not look up existing solutions.** Do not web-search, fetch, or recall
+  published Ur solvers, solved win probabilities, strategy tables, or write-ups
+  (e.g. RoyalUr.net's solved-game work). Solve it from first principles. The user
+  may consult published results later to check our work; that is their call.
+- General CS/algorithms knowledge (dynamic programming, value iteration, retrograde
+  analysis, state encoding, etc.) is fair game.
+- The user wants to practice delegation to an agent: Claude may propose approaches
+  and drive implementation end-to-end. Check in on design decisions that are hard to
+  reverse (state encoding, solver algorithm, on-disk formats) before building on them.
+- The user has an MS in CS and is fluent in many languages — no need to explain basics.
+
+## Rules (Finkel ruleset) — the source of truth
+
+The rules engine must implement exactly this. If any case is ambiguous, ask; don't guess.
+
+- **Players and pieces:** 2 players, 7 pieces each. All start off-board.
+- **Dice:** 4 binary (tetrahedral) dice; roll = number of marked tips, 0–4, with
+  probabilities 1/16, 4/16, 6/16, 4/16, 1/16.
+- **Path:** each player's piece travels 14 squares, then exits:
+  - squares 1–4: the player's private lane
+  - squares 5–12: the shared middle row (pieces of both players can meet here)
+  - squares 13–14: the player's private lane
+  - exiting is "square 15"
+- **Rosettes:** path squares 4, 8, and 14. Square 8 is the shared central rosette.
+- **Moving:** move one piece exactly `roll` squares forward. Entering a new piece
+  counts as moving from square 0 (so a roll of 1 puts it on square 1).
+- **Blocked moves:** a piece cannot land on a square occupied by its own piece, and
+  cannot land on an opponent's piece on a rosette (rosettes are safe).
+- **Capture:** landing on an opponent's piece on a non-rosette shared square sends
+  that piece back off-board. Capturing does not grant an extra turn.
+- **Exiting:** requires the exact roll (a piece on square 14 needs a 1, square 13 needs a 2, etc.).
+- **Extra turn:** landing on a rosette grants another roll. Exiting does not.
+- **Forced moves:** if any legal move exists, the player must make one. On a roll of 0,
+  or if no legal move exists, the turn passes.
+- **Winning:** the first player to move all 7 pieces off the board wins.
+
+## Tech
+
+- C++17 (the installed Apple clang 12 only partially supports C++20), built with plain `make`.
+- Machine: Apple M2, 8 cores, **8 GB RAM**. Keep memory in mind for any table over all states.
+- Layout: `src/` (engine + solver), `tests/` (unit tests), `tools/` (scripts), `data/`
+  (generated outputs, gitignored).
+- Commands:
+  - `make` builds everything
+  - `make test` builds and runs the tests
+  - `make clean`
+
+## Working conventions
+
+- Rules-engine correctness comes first: everything downstream depends on it. Every
+  rule above needs tests, including edge cases (blocked rosette, exact exit, no-move pass).
+- Commit at meaningful checkpoints with clear messages.
+- Large generated files (solved tables, etc.) go in `data/` and are not committed.
