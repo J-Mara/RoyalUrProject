@@ -19,6 +19,7 @@ of "Status"; details below.
 | `./build/ur check N` | max Bellman residual and value range over solved classes, V(start) per game size |
 | `./build/ur sim N [games] [seed]` | Monte Carlo: self-play vs predicted V; optimal vs random/greedy |
 | `./build/ur query MINE THEIRS MW TW` | all move values for every roll, e.g. `./build/ur query 1,6 5,9 2 2` |
+| `./build/ur stats N` | best vs second-best gap histogram; greedy agreement rate |
 | `./build/ur dump X Y` | every state of a class with its value (text) |
 | `python3 tools/verify_small.py` | independent re-implementation + policy iteration on (1,1) exact, (1,2), (2,1), (2,2) |
 
@@ -53,6 +54,12 @@ V(start) = probability that the first player wins the k-piece game with optimal 
 | 2 | 0.518572907496 |
 | 3 | 0.516201102238 |
 | 4 | 0.516159233557 |
+
+Decision analysis for classes x, y ≤ 4 (`ur stats 4`): 9,241,239 decisions with ≥ 2
+legal moves. Smallest gap between the best and second-best move is in (1e-10, 1e-8] (3
+decisions); no exact or near ties below 1e-10, so solver error (~1e-13) cannot flip any
+choice. A capture > rosette > bear off > advance-furthest greedy rule picks a best move
+in 70.6% of decisions.
 
 Per-pair timings: `data/solve.log` (copied below when the run finishes).
 

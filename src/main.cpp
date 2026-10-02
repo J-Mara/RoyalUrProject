@@ -27,6 +27,7 @@ void usage() {
                  "                              Monte Carlo checks of the solved N-piece game\n"
                  "  ur query MINE THEIRS MW TW  move values in a position, e.g. ur query 1,6 5,8 4 5\n"
                  "                              (squares 1..14 or -, then waiting counts)\n"
+                 "  ur stats [N=7]              how close best and second-best moves are, greedy agreement\n"
                  "  ur dump X Y                 print every state of class (X, Y) with its value\n";
 }
 
@@ -171,6 +172,63 @@ int sim(int n, long games, uint64_t seed) {
     return 0;
 }
 
+// Over every decision (state and roll with at least two legal moves) in classes <= N:
+// how close the best and second-best moves are, and how often greedy picks a best move.
+int stats(int n) {
+    Indexer ix;
+    Solver solver(ix);
+    bool ok = true;
+    forEachPair(n, [&](int x, int y) { ok = ok && loadPair(solver, x, y); });
+    if (!ok) {
+        std::fprintf(stderr, "classes up to %d not all solved\n", n);
+        return 1;
+    }
+    const double kEdges[] = {0, 1e-12, 1e-10, 1e-8, 1e-6, 1e-4, 1e-2};
+    const int kBuckets = sizeof kEdges / sizeof kEdges[0];
+    long gapCount[kBuckets + 1] = {}, decisions = 0, forced = 0, greedyAgrees = 0;
+    std::mt19937_64 rng(0);
+    for (int x = 1; x <= n; ++x)
+        for (int y = 1; y <= n; ++y)
+            ix.forEach(x, y, [&](uint32_t, const State& s) {
+                for (int roll = 1; roll <= kMaxRoll; ++roll) {
+                    MoveList list = legalMoves(s, roll);
+                    if (list.size < 2) {
+                        forced += list.size;
+                        continue;
+                    }
+                    ++decisions;
+                    double v[kPieces], best = -1, second = -1;
+                    for (int i = 0; i < list.size; ++i) {
+                        v[i] = solver.moveValue(s, list[i]);
+                        if (v[i] > best) {
+                            second = best;
+                            best = v[i];
+                        } else if (v[i] > second) {
+                            second = v[i];
+                        }
+                    }
+                    double gap = best - second;
+                    int b = 0;
+                    while (b < kBuckets && gap > kEdges[b]) ++b;
+                    ++gapCount[b];
+                    int g = choose(Policy::Greedy, solver, s, roll, list, rng);
+                    greedyAgrees += v[g] >= best - 1e-12;
+                }
+            });
+    std::printf("classes x, y <= %d: %ld decisions with >= 2 moves, %ld forced single moves\n",
+                n, decisions, forced);
+    std::printf("gap between best and second-best move:\n");
+    for (int b = 0; b <= kBuckets; ++b) {
+        if (b == 0) std::printf("  exactly 0       ");
+        else if (b < kBuckets) std::printf("  (%.0e, %.0e] ", kEdges[b - 1], kEdges[b]);
+        else std::printf("  > %.0e         ", kEdges[kBuckets - 1]);
+        std::printf("%12ld  %7.4f%%\n", gapCount[b], 100.0 * gapCount[b] / decisions);
+    }
+    std::printf("greedy picks a best move in %.2f%% of decisions\n",
+                100.0 * greedyAgrees / decisions);
+    return 0;
+}
+
 // Parses "-" or a comma-separated list of path squares into a board mask.
 bool parseSquares(const std::string& text, uint16_t& board) {
     board = 0;
@@ -270,6 +328,7 @@ int main(int argc, char** argv) {
     if (cmd == "sim")
         return sim(n, argc > 3 ? std::atol(argv[3]) : 100000,
                    argc > 4 ? std::strtoull(argv[4], nullptr, 10) : 1);
+    if (cmd == "stats") return stats(n);
     if (cmd == "dump" && argc == 4) return dump(n, std::atoi(argv[3]));
     usage();
     return 2;
