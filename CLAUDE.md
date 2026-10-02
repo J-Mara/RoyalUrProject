@@ -55,6 +55,15 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
   - `make test` builds and runs the tests
   - `make clean`
 
+## Code map
+
+- `src/ur.h`, `src/ur.cpp`: rules engine. `State` is always from the perspective of
+  the player to move (side 0); `apply` returns the next position from the next mover's
+  perspective (flipped unless an extra turn was earned).
+- `tests/test_rules.cpp`: targeted tests per rule.
+- `tests/test_reference.cpp`: differential test against an independent naive
+  implementation over 20k random games. Keep it passing on any engine change.
+
 ## Working conventions
 
 - Rules-engine correctness comes first: everything downstream depends on it. Every
