@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ur Practice</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Royal Game of Ur <span>practice</span></h1>
+    <div class="controls">
+      <label>Bot
+        <select id="botLevel" title="Approximate win rate against perfect play">
+          <option value="0">Perfect (50%)</option>
+          <option value="0.35">Expert (≈46%)</option>
+          <option value="0.75" selected>Strong (≈36%)</option>
+          <option value="1.25">Intermediate (≈25%)</option>
+          <option value="1.75">Casual (≈17%)</option>
+          <option value="2.5">Beginner (≈10%)</option>
+          <option value="random">Random (≈0%)</option>
+        </select>
+      </label>
+      <label>First
+        <select id="firstPlayer">
+          <option value="random">Random</option>
+          <option value="you">You</option>
+          <option value="bot">Bot</option>
+        </select>
+      </label>
+      <button id="newGame">New game</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="play">
+      <div class="side-label bot">Bot <span id="botCount"></span></div>
+      <div id="board" class="board" aria-label="Game board"></div>
+      <div class="side-label you">You <span id="youCount"></span></div>
+
+      <div class="turn-bar">
+        <div id="dice" class="dice"></div>
+        <div id="status" class="status">Press New game to start.</div>
+        <button id="rollBtn" class="primary" disabled>Roll</button>
+      </div>
+
+      <div class="assist">
+        <button id="hintBtn" disabled>Hint</button>
+        <label><input type="checkbox" id="showValues"> Show move values</label>
+        <label><input type="checkbox" id="autoRoll"> Auto-roll</label>
+        <label><input type="checkbox" id="showRating" checked> Rate moves as I play</label>
+      </div>
+    </section>
+
+    <aside>
+      <div class="panel">
+        <h2>Your win probability</h2>
+        <div class="winlabels"><span>You <b id="winYou">–</b></span><span>Bot <b id="winBot">–</b></span></div>
+        <div class="winbar"><div id="winFill"></div></div>
+        <canvas id="winChart" width="320" height="90" aria-label="Win probability over the game"></canvas>
+      </div>
+
+      <div class="panel">
+        <h2>Your play</h2>
+        <dl class="stats">
+          <div><dt>Accuracy</dt><dd id="statAccuracy">–</dd></div>
+          <div><dt>Avg loss / decision</dt><dd id="statLoss">–</dd></div>
+          <div><dt>Best moves</dt><dd id="statBest">–</dd></div>
+          <div><dt>Given away (total)</dt><dd id="statTotal">–</dd></div>
+        </dl>
+        <p class="note">Loss = optimal move's win probability minus yours, in percentage
+          points; only real decisions (2+ legal moves) count. Accuracy = 100·e<sup>−avg loss / 0.4</sup>
+          (provisional): the Expert bot scores ≈88, Strong ≈67, random play ≈10.
+          Percentages in the bot menu are its win rate against perfect play.</p>
+      </div>
+
+      <div class="panel log-panel">
+        <h2>Moves</h2>
+        <ol id="log" class="log"></ol>
+      </div>
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

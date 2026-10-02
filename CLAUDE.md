@@ -64,7 +64,10 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
 - `src/solver.h`, `src/solver.cpp`: value iteration per class pair; value files
   `data/values_X_Y.bin` (32-byte header, then doubles in index order).
 - `src/sim.h`, `src/sim.cpp`: Monte Carlo play with optimal/random/greedy policies.
-- `src/main.cpp`: the `ur` CLI (solve, check, sim, query, dump; run `./build/ur` for usage).
+- `src/main.cpp`: the `ur` CLI (solve, check, sim, query, stats, calibrate, serve, dump; run `./build/ur` for usage).
+- `src/server.h`, `src/server.cpp`: local HTTP server for the practice UI; `/api/analyze` JSON.
+- `web/`: practice UI (plain HTML/CSS/JS, no build step). All rules/values come from the
+  server; the JS only draws, rolls dice and keeps score.
 - `tools/verify_small.py`: independent Python rules + policy iteration on small classes.
 - `tools/compare_values.py`: max difference between value files in two data dirs.
 - `PROGRESS.md`: running log of results and decisions.

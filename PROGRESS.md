@@ -129,8 +129,41 @@ Per-pair solve (tolerance 1e-13; pairs from (4,5) on used 8 threads):
 - While the solve runs, development builds go to `build-dev/` (`make BUILD=build-dev`)
   so the running solver's binary is never overwritten.
 
+## Practice UI (v1)
+
+`./build/ur serve` (from the repo root) loads all value files (~1 GB, a few seconds) and
+serves http://localhost:8765. Play against a bot; every one of your moves is rated by its
+loss in win probability against the optimal move.
+
+- Bot levels: softmax over move losses, P(move) ∝ exp(−loss_pts / T).
+- Hints, per-move win% badges, win-probability bar and chart, move log with ratings.
+- Accuracy = 100·exp(−avg loss / 0.4) — provisional, calibrated below.
+
+Calibration (`ur calibrate 20000 ...`, tested strategy vs the optimal player, seats
+alternated):
+
+| strategy | avg loss / decision (pts) | best-move % | wins vs optimal | UI level |
+|---|---|---|---|---|
+| T=0.05 | 0.001 | 97.7% | 49.5% | |
+| T=0.2 | 0.018 | 91.7% | 48.5% | |
+| T=0.35 | 0.049 | 86.8% | 45.6% | Expert |
+| T=0.75 | 0.159 | 76.7% | 36.2% | Strong |
+| T=1.25 | 0.300 | 68.2% | 25.2% | Intermediate |
+| T=1.75 | 0.419 | 62.4% | 17.3% | Casual |
+| T=2.5 | 0.554 | 56.8% | 9.9% | Beginner |
+| greedy | 1.028 | 36.2% | 4.2% | |
+| random | 0.941 | 40.7% | 0.2% | Random |
+
+Observation: average loss per decision × ~80 decisions per game ≈ win probability given
+away, which matches the win rates. Random play's *average* loss is under 1 pt because
+many decisions barely matter; that's why the first accuracy formula (100·e^(−avg/5))
+gave a random player 83 and was replaced.
+
 ## Suggested next steps (for Jordan)
 
+- Certify optimality rigorously (interval iteration) before writing a policy file: the
+  current evidence (smallest gap 4e-11 vs estimated error 5e-13) is strong but the error
+  figure is an estimate, not a proven bound.
 - Decide whether you want an explicit policy file (e.g. best from-square per state
   and roll, ~4 bits × 4 rolls per state ≈ 276 MB) in addition to the value files; it's
   an on-disk format decision, so I left it for you.

@@ -70,6 +70,11 @@ State apply(const State& s, const Move& m);
 // Position after the turn passes without a move.
 inline State pass(const State& s) { return s.flipped(); }
 
+// Board masks as text: comma-separated path squares ("1,6,13"), or "-" for none.
+std::string formatSquares(uint16_t board);
+// Inverse of formatSquares; false on malformed input or repeated squares.
+bool parseSquares(const std::string& text, uint16_t& board);
+
 // The board as text, with the player to move as X (bottom row) and the opponent as O.
 std::string render(const State& s);
 

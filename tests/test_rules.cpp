@@ -181,3 +181,16 @@ TEST(render_shows_pieces) {
     CHECK(r.find('O') != std::string::npos);
     CHECK(r.find("X to move") != std::string::npos);
 }
+
+TEST(square_lists_round_trip) {
+    uint16_t b = 0;
+    CHECK(parseSquares("1,6,13", b));
+    CHECK_EQ(formatSquares(b), std::string("1,6,13"));
+    CHECK(parseSquares("-", b) && b == 0);
+    CHECK_EQ(formatSquares(0), std::string("-"));
+    CHECK(!parseSquares("0", b));
+    CHECK(!parseSquares("15", b));
+    CHECK(!parseSquares("3,3", b));
+    CHECK(!parseSquares("1,,2", b));
+    CHECK(!parseSquares("1x", b));
+}

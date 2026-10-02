@@ -61,6 +61,32 @@ State apply(const State& s, const Move& m) {
     return m.extraTurn ? t : t.flipped();
 }
 
+std::string formatSquares(uint16_t board) {
+    std::string out;
+    for (int sq = 1; sq <= kPathLen; ++sq)
+        if (board >> (sq - 1) & 1) out += (out.empty() ? "" : ",") + std::to_string(sq);
+    return out.empty() ? "-" : out;
+}
+
+bool parseSquares(const std::string& text, uint16_t& board) {
+    board = 0;
+    if (text == "-" || text.empty()) return true;
+    size_t i = 0;
+    while (i <= text.size()) {
+        size_t j = text.find(',', i);
+        if (j == std::string::npos) j = text.size();
+        std::string part = text.substr(i, j - i);
+        if (part.empty() || part.size() > 2 ||
+            part.find_first_not_of("0123456789") != std::string::npos)
+            return false;
+        int sq = std::stoi(part);
+        if (sq < 1 || sq > kPathLen || (board >> (sq - 1) & 1)) return false;
+        board |= uint16_t(1u << (sq - 1));
+        i = j + 1;
+    }
+    return true;
+}
+
 std::string render(const State& s) {
     // rows[0] = opponent's private row, rows[1] = shared, rows[2] = mover's private row.
     std::string rows[3];

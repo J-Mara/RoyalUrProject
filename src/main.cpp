@@ -4,10 +4,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "index.h"
+#include "server.h"
 #include "sim.h"
 #include "solver.h"
 #include "ur.h"
@@ -31,6 +34,9 @@ void usage() {
                  "  ur query MINE THEIRS MW TW  move values in a position, e.g. ur query 1,6 5,8 4 5\n"
                  "                              (squares 1..14 or -, then waiting counts)\n"
                  "  ur stats [N=7]              how close best and second-best moves are, greedy agreement\n"
+                 "  ur calibrate [games=20000] [T,T,...]\n"
+                 "                              loss/best-move/win stats of softmax bots vs optimal\n"
+                 "  ur serve [port=8765]        practice UI at http://localhost:PORT (run from repo root)\n"
                  "  ur dump X Y                 print every state of class (X, Y) with its value\n";
 }
 
@@ -213,14 +219,8 @@ int stats(int n) {
                     }
                     double gap = best - second;
                     if (gap <= 1e-10) {
-                        auto squares = [](uint16_t b) {
-                            std::string out;
-                            for (int sq = 1; sq <= kPathLen; ++sq)
-                                if (b >> (sq - 1) & 1) out += (out.empty() ? "" : ",") + std::to_string(sq);
-                            return out.empty() ? std::string("-") : out;
-                        };
                         std::printf("near tie (gap %.2e): ur query %s %s %d %d, roll %d\n", gap,
-                                    squares(s.board[0]).c_str(), squares(s.board[1]).c_str(),
+                                    formatSquares(s.board[0]).c_str(), formatSquares(s.board[1]).c_str(),
                                     s.waiting[0], s.waiting[1], roll);
                     }
                     int b = 0;
@@ -242,22 +242,6 @@ int stats(int n) {
     std::printf("greedy picks a best move in %.2f%% of decisions\n",
                 100.0 * greedyAgrees / decisions);
     return 0;
-}
-
-// Parses "-" or a comma-separated list of path squares into a board mask.
-bool parseSquares(const std::string& text, uint16_t& board) {
-    board = 0;
-    if (text == "-") return true;
-    size_t i = 0;
-    while (i < text.size()) {
-        size_t j = text.find(',', i);
-        if (j == std::string::npos) j = text.size();
-        int sq = std::atoi(text.substr(i, j - i).c_str());
-        if (sq < 1 || sq > kPathLen || (board >> (sq - 1) & 1)) return false;
-        board |= uint16_t(1u << (sq - 1));
-        i = j + 1;
-    }
-    return true;
 }
 
 // Shows V and every move's win probability for each roll in one position.
@@ -307,6 +291,94 @@ int query(char** argv) {
     return 0;
 }
 
+// Plays several strategies against the optimal player and reports, for the tested
+// strategy: average loss per real decision (percentage points of win probability),
+// best-move rate, and win rate. Used to calibrate the UI's accuracy score and bot levels
+// (softmax levels match web/app.js: P(move) ~ exp(-loss_pts / T)).
+int calibrate(long games, const std::string& temps) {
+    Indexer ix;
+    Solver solver(ix);
+    bool ok = true;
+    forEachPair(kPieces, [&](int x, int y) { ok = ok && loadPair(solver, x, y); });
+    if (!ok) {
+        std::fprintf(stderr, "the full game must be solved first\n");
+        return 1;
+    }
+    std::mt19937_64 rng(5);
+    std::discrete_distribution<int> dice(kRollWeight.begin(), kRollWeight.end());
+    struct Level { std::string name; double t; };  // t == -1: random, t == -2: greedy
+    std::vector<Level> levels;
+    std::istringstream in(temps);
+    for (std::string tok; std::getline(in, tok, ',');) levels.push_back({"T=" + tok, std::atof(tok.c_str())});
+    levels.push_back({"greedy", -2});
+    levels.push_back({"random", -1});
+    std::printf("%-18s %10s %10s %12s %10s\n", "strategy", "avg loss", "best %", "vs optimal",
+                "decisions");
+    for (const Level& lv : levels) {
+        double lossSum = 0;
+        long decisions = 0, best = 0, wins = 0;
+        for (long g = 0; g < games; ++g) {
+            State s;
+            bool testedToMove = g % 2 == 0;  // alternate seats
+            while (!s.gameOver()) {
+                int roll = dice(rng);
+                MoveList list = legalMoves(s, roll);
+                if (list.empty()) {
+                    s = pass(s);
+                    testedToMove = !testedToMove;
+                    continue;
+                }
+                int pick;
+                if (!testedToMove) {
+                    pick = solver.bestMove(s, roll);
+                } else {
+                    double v[kPieces], top = 0;
+                    for (int i = 0; i < list.size; ++i) top = std::max(top, v[i] = solver.moveValue(s, list[i]));
+                    if (lv.t == -1) {
+                        pick = int(rng() % uint64_t(list.size));
+                    } else if (lv.t == -2) {
+                        pick = choose(Policy::Greedy, solver, s, roll, list, rng);
+                    } else {
+                        double w[kPieces], sum = 0;
+                        for (int i = 0; i < list.size; ++i) sum += w[i] = std::exp(-(top - v[i]) * 100 / lv.t);
+                        double r = std::uniform_real_distribution<double>(0, sum)(rng);
+                        pick = list.size - 1;
+                        for (int i = 0; i < list.size; ++i)
+                            if ((r -= w[i]) <= 0) { pick = i; break; }
+                    }
+                    if (list.size > 1) {
+                        double loss = (top - v[pick]) * 100;
+                        lossSum += loss;
+                        best += loss <= 1e-7;
+                        ++decisions;
+                    }
+                }
+                const Move& m = list[pick];
+                s = apply(s, m);
+                if (!m.extraTurn) testedToMove = !testedToMove;
+            }
+            // The player to move in a finished game lost.
+            wins += !testedToMove;
+        }
+        std::printf("%-18s %9.3f %9.1f%% %11.1f%% %10ld\n", lv.name.c_str(), lossSum / decisions,
+                    100.0 * best / decisions, 100.0 * wins / games, decisions);
+    }
+    return 0;
+}
+
+// Loads every class and serves the practice UI.
+int serveUi(int port) {
+    Indexer ix;
+    Solver solver(ix);
+    bool ok = true;
+    forEachPair(kPieces, [&](int x, int y) { ok = ok && loadPair(solver, x, y); });
+    if (!ok) {
+        std::fprintf(stderr, "the full game must be solved first (ur solve 7)\n");
+        return 1;
+    }
+    return serve(solver, port, "web");
+}
+
 // One line per state of class (x, y): my board, their board (14-bit masks, bit sq-1),
 // my waiting, their waiting, value. For checking with independent tools.
 int dump(int x, int y) {
@@ -333,6 +405,9 @@ int main(int argc, char** argv) {
     }
     std::string cmd = argv[1];
     if (cmd == "query" && argc == 6) return query(argv);
+    if (cmd == "calibrate")
+        return calibrate(argc > 2 ? std::atol(argv[2]) : 20000, argc > 3 ? argv[3] : "0.3,1,3,8,25");
+    if (cmd == "serve") return serveUi(argc > 2 ? std::atoi(argv[2]) : 8765);
     int n = argc > 2 ? std::atoi(argv[2]) : kPieces;
     if (n < 1 || n > kPieces) {
         usage();
