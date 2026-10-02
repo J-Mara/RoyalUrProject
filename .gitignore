@@ -11,3 +11,4 @@
 
 # Claude Code local-only settings
 .claude/settings.local.json
+/build-dev/

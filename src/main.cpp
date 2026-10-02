@@ -7,6 +7,7 @@
 #include <string>
 
 #include "index.h"
+#include "sim.h"
 #include "solver.h"
 #include "ur.h"
 
@@ -22,6 +23,8 @@ void usage() {
                  "                              pairs already saved in data/ are loaded\n"
                  "  ur check [N=7]              Bellman residual and value range over all\n"
                  "                              solved classes with x, y <= N\n"
+                 "  ur sim [N=7] [games=100000] [seed=1]\n"
+                 "                              Monte Carlo checks of the solved N-piece game\n"
                  "  ur dump X Y                 print every state of class (X, Y) with its value\n";
 }
 
@@ -103,6 +106,69 @@ int check(int n) {
     return lo >= 0 && hi <= 1 ? 0 : 1;
 }
 
+// Simulation checks on the solved N-piece game:
+//  1. optimal self-play from the start; win rate vs V(start)
+//  2. optimal self-play from random states of all classes <= N; z-scores vs V
+//  3. win rates of optimal against simple strategies
+int sim(int n, long games, uint64_t seed) {
+    Indexer ix;
+    Solver solver(ix);
+    bool ok = true;
+    forEachPair(n, [&](int x, int y) { ok = ok && loadPair(solver, x, y); });
+    if (!ok) {
+        std::fprintf(stderr, "classes up to %d not all solved\n", n);
+        return 1;
+    }
+    std::mt19937_64 rng(seed);
+    auto zscore = [](double wins, double games, double p) {
+        return (wins / games - p) / std::sqrt(p * (1 - p) / games);
+    };
+
+    State start = startOf(n, n);
+    double v = solver.value(start);
+    long wins = 0;
+    for (long g = 0; g < games; ++g)
+        wins += playOut(start, Policy::Optimal, Policy::Optimal, solver, rng);
+    std::printf("self-play from start: %ld/%ld = %.5f, V = %.5f, z = %+.2f\n", wins, games,
+                double(wins) / games, v, zscore(wins, games, v));
+
+    const int kStates = 200;
+    long perState = std::max(1L, games / kStates);
+    double sumZ2 = 0, maxZ = 0;
+    for (int k = 0; k < kStates; ++k) {
+        int x = 1 + int(rng() % uint64_t(n)), y = 1 + int(rng() % uint64_t(n));
+        State s = ix.state(x, y, uint32_t(rng() % ix.classSize(x, y)));
+        double p = solver.value(s);
+        long w = 0;
+        for (long g = 0; g < perState; ++g)
+            w += playOut(s, Policy::Optimal, Policy::Optimal, solver, rng);
+        if (p > 1e-9 && p < 1 - 1e-9) {
+            double z = zscore(w, perState, p);
+            sumZ2 += z * z;
+            maxZ = std::max(maxZ, std::fabs(z));
+        }
+    }
+    std::printf("self-play from %d random states x %ld games: mean z^2 = %.3f (expect ~1), "
+                "max |z| = %.2f\n", kStates, perState, sumZ2 / kStates, maxZ);
+
+    const Policy kOthers[] = {Policy::Random, Policy::Greedy};
+    for (Policy other : kOthers) {
+        for (bool optimalFirst : {true, false}) {
+            Policy a = optimalFirst ? Policy::Optimal : other;
+            Policy b = optimalFirst ? other : Policy::Optimal;
+            long w = 0;
+            for (long g = 0; g < games; ++g) w += playOut(start, a, b, solver, rng);
+            double optimalRate = optimalFirst ? double(w) / games : 1 - double(w) / games;
+            std::printf("optimal (%s) vs %s: optimal wins %.4f\n",
+                        optimalFirst ? "first" : "second", policyName(other), optimalRate);
+        }
+    }
+    long w = 0;
+    for (long g = 0; g < games; ++g) w += playOut(start, Policy::Greedy, Policy::Greedy, solver, rng);
+    std::printf("greedy vs greedy: first player wins %.4f\n", double(w) / games);
+    return 0;
+}
+
 // One line per state of class (x, y): my board, their board (14-bit masks, bit sq-1),
 // my waiting, their waiting, value. For checking with independent tools.
 int dump(int x, int y) {
@@ -135,6 +201,9 @@ int main(int argc, char** argv) {
     }
     if (cmd == "solve") return solve(n, argc > 3 ? std::atof(argv[3]) : 1e-13);
     if (cmd == "check") return check(n);
+    if (cmd == "sim")
+        return sim(n, argc > 3 ? std::atol(argv[3]) : 100000,
+                   argc > 4 ? std::strtoull(argv[4], nullptr, 10) : 1);
     if (cmd == "dump" && argc == 4) return dump(n, std::atoi(argv[3]));
     usage();
     return 2;
