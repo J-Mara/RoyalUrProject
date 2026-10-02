@@ -25,6 +25,8 @@ void usage() {
                  "                              solved classes with x, y <= N\n"
                  "  ur sim [N=7] [games=100000] [seed=1]\n"
                  "                              Monte Carlo checks of the solved N-piece game\n"
+                 "  ur query MINE THEIRS MW TW  move values in a position, e.g. ur query 1,6 5,8 4 5\n"
+                 "                              (squares 1..14 or -, then waiting counts)\n"
                  "  ur dump X Y                 print every state of class (X, Y) with its value\n";
 }
 
@@ -169,6 +171,69 @@ int sim(int n, long games, uint64_t seed) {
     return 0;
 }
 
+// Parses "-" or a comma-separated list of path squares into a board mask.
+bool parseSquares(const std::string& text, uint16_t& board) {
+    board = 0;
+    if (text == "-") return true;
+    size_t i = 0;
+    while (i < text.size()) {
+        size_t j = text.find(',', i);
+        if (j == std::string::npos) j = text.size();
+        int sq = std::atoi(text.substr(i, j - i).c_str());
+        if (sq < 1 || sq > kPathLen || (board >> (sq - 1) & 1)) return false;
+        board |= uint16_t(1u << (sq - 1));
+        i = j + 1;
+    }
+    return true;
+}
+
+// Shows V and every move's win probability for each roll in one position.
+int query(char** argv) {
+    State s;
+    int myWaiting = std::atoi(argv[4]), theirWaiting = std::atoi(argv[5]);
+    if (!parseSquares(argv[2], s.board[0]) || !parseSquares(argv[3], s.board[1]) ||
+        myWaiting < 0 || theirWaiting < 0) {
+        std::fprintf(stderr, "bad position\n");
+        return 2;
+    }
+    s.waiting = {uint8_t(myWaiting), uint8_t(theirWaiting)};
+    int x = unscored(s, 0), y = unscored(s, 1);
+    if (x < 1 || x > kPieces || y < 1 || y > kPieces || (s.board[0] & s.board[1] & 0x0FF0)) {
+        std::fprintf(stderr, "not a valid non-terminal position\n");
+        return 2;
+    }
+    Indexer ix;
+    Solver solver(ix);
+    // Successors can reach (x, y), (y, x), (y, x-1) and (x, y-1).
+    for (auto [a, b] : {std::pair<int, int>{x, y}, {y, x}, {y, x - 1}, {x, y - 1}})
+        if (a >= 1 && b >= 1 && !solver.hasClass(a, b) && !solver.load(kDataDir, a, b)) {
+            std::fprintf(stderr, "class (%d,%d) not solved yet\n", a, b);
+            return 1;
+        }
+    std::printf("%s", render(s).c_str());
+    std::printf("class (%d,%d), index %u, P(X wins) = %.9f\n", x, y, ix.index(s),
+                solver.value(s));
+    for (int roll = 1; roll <= kMaxRoll; ++roll) {
+        MoveList list = legalMoves(s, roll);
+        std::printf("roll %d (p=%2d/16):", roll, kRollWeight[roll]);
+        if (list.empty()) {
+            std::printf(" no legal move, pass\n");
+            continue;
+        }
+        double best = 0;
+        for (const Move& m : list) best = std::max(best, solver.moveValue(s, m));
+        for (const Move& m : list) {
+            double v = solver.moveValue(s, m);
+            std::printf("  %s%d->%s%s%s %.6f", v >= best - 1e-9 ? "*" : "", m.from,
+                        m.to == kExit ? "off" : std::to_string(m.to).c_str(),
+                        m.capture ? "x" : "", m.extraTurn ? "+" : "", v);
+        }
+        std::printf("\n");
+    }
+    std::printf("(* best within 1e-9, x capture, + extra turn; values are P(X wins))\n");
+    return 0;
+}
+
 // One line per state of class (x, y): my board, their board (14-bit masks, bit sq-1),
 // my waiting, their waiting, value. For checking with independent tools.
 int dump(int x, int y) {
@@ -194,6 +259,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::string cmd = argv[1];
+    if (cmd == "query" && argc == 6) return query(argv);
     int n = argc > 2 ? std::atoi(argv[2]) : kPieces;
     if (n < 1 || n > kPieces) {
         usage();
