@@ -13,17 +13,22 @@ of "Status"; details below.
 - All full-game checks pass (residual, independent re-solve at a 50× tighter
   tolerance, 1M-game simulation, near-tie analysis); see "Full-game checks".
 - Autonomous run finished: the stopping condition "full 7×7 solved" was reached.
+- **The optimal policy is certified** (interval iteration, see "Certification"): every
+  one of the 526,203,867 decisions has a provably unique best move, stored in
+  `data/policy_X_Y.bin` (263 MB). V*(start, 7 pieces) = 0.515404732508 ± 2.5e-12.
 
 ## What exists
 
 | Command | What it does |
 |---|---|
-| `make test` | 23 tests: rules, differential vs naive engine, index bijection/round-trip on all 137,870,097 states, solver regression |
+| `make test` | 25 tests: rules, differential vs naive engine, index bijection/round-trip on all 137,870,097 states, solver regression |
 | `./build/ur solve N [tol] [threads]` | solve all classes with x, y ≤ N; resumes from `data/values_X_Y.bin`; `UR_DATA=dir` to use another directory |
 | `./build/ur check N` | max Bellman residual and value range over solved classes, V(start) per game size |
 | `./build/ur sim N [games] [seed]` | Monte Carlo: self-play vs predicted V; optimal vs random/greedy |
 | `./build/ur query MINE THEIRS MW TW` | all move values for every roll, e.g. `./build/ur query 1,6 5,9 2 2` |
 | `./build/ur stats N` | best vs second-best gap histogram; greedy agreement rate |
+| `./build/ur certify [threads]` | interval iteration: certify every decision, write policy files, bound the value error |
+| `./build/ur policycheck` | policy files vs value-iteration argmax for every state and roll |
 | `./build/ur dump X Y` | every state of a class with its value (text) |
 | `python3 tools/compare_values.py A B` | max difference between value files in two data directories |
 | `python3 tools/verify_small.py` | independent re-implementation + policy iteration on (1,1) exact, (1,2), (2,1), (2,2) |
@@ -129,6 +134,46 @@ Per-pair solve (tolerance 1e-13; pairs from (4,5) on used 8 threads):
 - While the solve runs, development builds go to `build-dev/` (`make BUILD=build-dev`)
   so the running solver's binary is never overwritten.
 
+## Certification
+
+Goal: prove (assuming the engine has no bugs) that the stored best move is *the*
+optimal move for every state and roll, not just optimal up to numerical error.
+
+**Why V\* is well defined.** The game ends with probability 1 under *any* strategies:
+from any state, suppose the opponent rolls 0 and the mover rolls something with a legal
+move. Such a roll always exists: if the lead piece is on 11+ the exact exit roll works;
+otherwise at most one of rolls 1–4 is blocked (only by an opponent on the central
+rosette); with no pieces on the board, entering is always legal. Each move adds ≥ 1 pip
+of progress (≤ 7·15 total) and nothing captures the mover, so the game ends within 210
+turns with probability ≥ (1/16)^210 from every state, whatever is chosen. So this is a
+stopping game: V\* exists, is the unique fixed point of the Bellman equation, and
+choosing the move with the highest V\*-value is optimal.
+
+**Method** (`src/certify.h`, `ur certify`): keep lo(s) ≤ V\*(s) ≤ hi(s), start at
+[0, 1], and apply the Bellman update to the bounds (extra turn: [lo, hi] of the
+successor; opponent's turn: [1 − hi, 1 − lo]; bearing off the last piece: [1, 1]).
+The update is monotone, so valid bounds stay valid regardless of sweep order or
+parallel reads. Each new bound gets 1e-14 of slack against rounding (an update is ~10
+IEEE operations on numbers ≤ 16, total error < 1e-15). A decision is certified when the
+best move's lower bound exceeds every other move's upper bound.
+
+**Result** (`data/certify.log`, ~25 min with 8 threads):
+
+| | |
+|---|---|
+| decisions certified | **526,203,867 / 526,203,867** |
+| smallest margin (best.lo − max other.hi) | 4.005e-11 (the (7,1) near tie) |
+| largest bound gap hi − lo | 4.24e-12 |
+| proven error of the value-iteration solution | ≤ 2.42e-12 everywhere; never outside the bounds |
+| `ur policycheck` | 551,480,388 (state, roll) entries; policy files = value-iteration argmax everywhere |
+
+So the earlier (heuristic) error estimate of ~5e-13 per pair was in the right range;
+the rigorous bound across chained pairs is ≤ 2.4e-12.
+
+**Policy file format:** `data/policy_X_Y.bin`, 32-byte header (`URP1`, version, x, y,
+count), then one `uint16` per state in index order; bits 4(r−1)…4(r−1)+3 hold the
+from-square (0 = enter) of the best move for roll r = 1…4, or 0xF when no move is legal.
+
 ## Practice UI (v1)
 
 `./build/ur serve` (from the repo root) loads all value files (~1 GB, a few seconds) and
@@ -161,12 +206,6 @@ gave a random player 83 and was replaced.
 
 ## Suggested next steps (for Jordan)
 
-- Certify optimality rigorously (interval iteration) before writing a policy file: the
-  current evidence (smallest gap 4e-11 vs estimated error 5e-13) is strong but the error
-  figure is an estimate, not a proven bound.
-- Decide whether you want an explicit policy file (e.g. best from-square per state
-  and roll, ~4 bits × 4 rolls per state ≈ 276 MB) in addition to the value files; it's
-  an on-disk format decision, so I left it for you.
 - Explore strategy questions with `ur query` / `ur stats` (e.g. when is it right to
   give up the central rosette, how often captures are wrong).
 - Compare against published results when you're ready (CLAUDE.md still forbids me

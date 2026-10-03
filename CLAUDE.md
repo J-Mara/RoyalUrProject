@@ -63,6 +63,8 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
 - `src/index.h`, `src/index.cpp`: dense per-class state numbering (see header comment).
 - `src/solver.h`, `src/solver.cpp`: value iteration per class pair; value files
   `data/values_X_Y.bin` (32-byte header, then doubles in index order).
+- `src/certify.h`, `src/certify.cpp`: interval-iteration certification; certified policy
+  files `data/policy_X_Y.bin` (format in the header comment).
 - `src/sim.h`, `src/sim.cpp`: Monte Carlo play with optimal/random/greedy policies.
 - `src/main.cpp`: the `ur` CLI (solve, check, sim, query, stats, calibrate, serve, dump; run `./build/ur` for usage).
 - `src/server.h`, `src/server.cpp`: local HTTP server for the practice UI; `/api/analyze` JSON.
@@ -72,7 +74,8 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
 - `tools/compare_values.py`: max difference between value files in two data dirs.
 - `PROGRESS.md`: running log of results and decisions.
 - `tests/test_rules.cpp`: targeted tests per rule.
-- `tests/test_index.cpp`, `tests/test_solver.cpp`: index bijection; solver regression.
+- `tests/test_index.cpp`, `tests/test_solver.cpp`, `tests/test_certify.cpp`: index
+  bijection; solver regression; certifier brackets verified values on small classes.
 - `tests/test_reference.cpp`: differential test against an independent naive
   implementation over 20k random games. Keep it passing on any engine change.
 
