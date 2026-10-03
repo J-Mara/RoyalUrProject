@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "certify.h"
 #include "index.h"
 #include "server.h"
 #include "sim.h"
@@ -34,6 +35,10 @@ void usage() {
                  "  ur query MINE THEIRS MW TW  move values in a position, e.g. ur query 1,6 5,8 4 5\n"
                  "                              (squares 1..14 or -, then waiting counts)\n"
                  "  ur stats [N=7]              how close best and second-best moves are, greedy agreement\n"
+                 "  ur certify [threads] [gap=1e-12]\n"
+                 "                              interval iteration: certify every decision, write\n"
+                 "                              data/policy_X_Y.bin, bound the error of data/values\n"
+                 "  ur policycheck              policy files vs the value-iteration argmax\n"
                  "  ur calibrate [games=20000] [T,T,...]\n"
                  "                              loss/best-move/win stats of softmax bots vs optimal\n"
                  "  ur serve [port=8765]        practice UI at http://localhost:PORT (run from repo root)\n"
@@ -366,6 +371,100 @@ int calibrate(long games, const std::string& temps) {
     return 0;
 }
 
+// Interval iteration over every pair; certifies every decision and writes the policy
+// files. Also bounds the error of the value-iteration solution in data/ rigorously.
+int certify(int threads, double targetGap) {
+    Indexer ix;
+    Certifier cert(ix);
+    cert.setThreads(threads);
+    std::string logPath = kDataDir + "/uncertified.txt";
+    std::FILE* log = std::fopen(logPath.c_str(), "w");
+    if (!log) {
+        std::perror(logPath.c_str());
+        return 1;
+    }
+    long decisions = 0, certified = 0;
+    double minMargin = 1, worstGap = 0, worstMainErr = 0, worstMainOutside = 0;
+    std::printf("%-6s %7s %8s %10s %12s %12s %10s %12s\n", "pair", "sweeps", "seconds", "max gap",
+                "decisions", "certified", "min margin", "|V_main-V*|<=");
+    forEachPair(kPieces, [&](int x, int y) {
+        Certifier::PairStats st = cert.solvePair(x, y, targetGap, true);
+        long pd = 0, pc = 0;
+        double pm = 1, mainErr = 0;
+        for (int k = 0; k < (x == y ? 1 : 2); ++k) {
+            int a = k ? y : x, b = k ? x : y;
+            std::vector<uint16_t> policy;
+            Certifier::ClassCheck c = cert.certifyClass(a, b, policy, log);
+            savePolicy(kDataDir, a, b, policy);
+            pd += c.decisions;
+            pc += c.certified;
+            pm = std::min(pm, c.minMargin);
+            worstGap = std::max(worstGap, c.maxGap);
+            // Rigorous error of the value-iteration solution: V* lies in [lo, hi].
+            Solver mainSolution(ix);
+            if (mainSolution.load(kDataDir, a, b)) {
+                const auto& v = mainSolution.values(a, b);
+                const auto& lo = cert.lo(a, b);
+                const auto& hi = cert.hi(a, b);
+                for (size_t i = 0; i < v.size(); ++i) {
+                    mainErr = std::max(mainErr, std::max(v[i] - lo[i], hi[i] - v[i]));
+                    worstMainOutside = std::max(worstMainOutside, std::max(lo[i] - v[i], v[i] - hi[i]));
+                }
+            }
+        }
+        decisions += pd;
+        certified += pc;
+        minMargin = std::min(minMargin, pm);
+        worstMainErr = std::max(worstMainErr, mainErr);
+        std::printf("(%d,%d)  %7d %8.1f %10.2e %12ld %12ld %10.2e %12.2e\n", x, y, st.sweeps, st.seconds,
+                    st.maxGap, pd, pc, pm, mainErr);
+        std::fflush(stdout);
+        std::fflush(log);
+    });
+    std::fclose(log);
+    std::printf("\nall pairs: %ld decisions, %ld certified, %ld NOT certified (listed in %s)\n",
+                decisions, certified, decisions - certified, logPath.c_str());
+    std::printf("smallest certified margin %.3e; largest bound gap %.3e\n", minMargin, worstGap);
+    std::printf("value-iteration solution in %s: |V_main - V*| <= %.3e everywhere "
+                "(max distance outside the bounds: %.3e)\n",
+                kDataDir.c_str(), worstMainErr, worstMainOutside);
+    return decisions == certified ? 0 : 1;
+}
+
+// Compares the certified policy files with the move the value-iteration solution picks
+// (argmax of moveValue) for every state and roll.
+int policyCheck() {
+    Indexer ix;
+    Solver solver(ix);
+    bool ok = true;
+    forEachPair(kPieces, [&](int x, int y) { ok = ok && loadPair(solver, x, y); });
+    if (!ok) {
+        std::fprintf(stderr, "the full game must be solved first\n");
+        return 1;
+    }
+    long checked = 0, mismatches = 0;
+    for (int x = 1; x <= kPieces; ++x)
+        for (int y = 1; y <= kPieces; ++y) {
+            std::vector<uint16_t> policy;
+            if (!loadPolicy(kDataDir, x, y, ix.classSize(x, y), policy)) {
+                std::fprintf(stderr, "missing %s\n", policyFile(kDataDir, x, y).c_str());
+                return 1;
+            }
+            ix.forEach(x, y, [&](uint32_t i, const State& s) {
+                for (int roll = 1; roll <= kMaxRoll; ++roll) {
+                    MoveList list = legalMoves(s, roll);
+                    int b = solver.bestMove(s, roll);
+                    uint16_t expect = b < 0 ? kNoMove : uint16_t(list[b].from);
+                    mismatches += (policy[i] >> (4 * (roll - 1)) & 0xF) != expect;
+                    ++checked;
+                }
+            });
+        }
+    std::printf("%ld (state, roll) entries checked, %ld differ from the value-iteration argmax\n",
+                checked, mismatches);
+    return mismatches == 0 ? 0 : 1;
+}
+
 // Loads every class and serves the practice UI.
 int serveUi(int port) {
     Indexer ix;
@@ -405,6 +504,10 @@ int main(int argc, char** argv) {
     }
     std::string cmd = argv[1];
     if (cmd == "query" && argc == 6) return query(argv);
+    if (cmd == "certify")
+        return certify(argc > 2 ? std::atoi(argv[2]) : int(std::thread::hardware_concurrency()),
+                       argc > 3 ? std::atof(argv[3]) : 1e-12);
+    if (cmd == "policycheck") return policyCheck();
     if (cmd == "calibrate")
         return calibrate(argc > 2 ? std::atol(argv[2]) : 20000, argc > 3 ? argv[3] : "0.3,1,3,8,25");
     if (cmd == "serve") return serveUi(argc > 2 ? std::atoi(argv[2]) : 8765);
