@@ -204,8 +204,31 @@ away, which matches the win rates. Random play's *average* loss is under 1 pt be
 many decisions barely matter; that's why the first accuracy formula (100·e^(−avg/5))
 gave a random player 83 and was replaced.
 
+## Practice UI v2 (2026-10-05)
+
+- Ratings: Live / After the game (hides every rating tag and both players' stats until
+  the game ends); win probability is a separate toggle.
+- "Show best move after a mistake": banner naming the best move, with "Show on board".
+- Review: click any move in the log to see the position before it with the played move
+  (orange) and best move (green, dashed) marked; ◀ ▶ / arrow keys; "Play from here"
+  rewinds the game to that decision with the same roll. **Undo** = rewind to your last
+  decision.
+- Ratings for both players (accuracy, avg loss, best %, total given away).
+- Settings persist in the browser.
+
+## Teachable heuristics (first pass)
+
+See `heuristics/README.md`. Summary: a memorable integer rule card plays at accuracy 64
+(77% best moves) against perfect play; 5 concepts with exact weights reach 67 and 10
+concepts reach 70. The dominant lessons: land on 8 whenever possible and never leave it
+into danger; capture (especially early); take the side rosettes; avoid landing on 5–7;
+keep pieces on 1–3 and 13 as reserves; pressure counts.
+
 ## Suggested next steps (for Jordan)
 
+- Personalize heuristics: save your UI games (server-side), categorize your mistakes by
+  which card rule would have fixed them, and train on your actual weak spots.
+- "Coach" in review: explain why the best move beats yours in terms of the card's rules.
 - Explore strategy questions with `ur query` / `ur stats` (e.g. when is it right to
   give up the central rosette, how often captures are wrong).
 - Compare against published results when you're ready (CLAUDE.md still forbids me

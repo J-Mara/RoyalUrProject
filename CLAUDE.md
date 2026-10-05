@@ -70,6 +70,9 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
 - `src/server.h`, `src/server.cpp`: local HTTP server for the practice UI; `/api/analyze` JSON.
 - `web/`: practice UI (plain HTML/CSS/JS, no build step). All rules/values come from the
   server; the JS only draws, rolls dice and keeps score.
+- `src/features.h`, `src/heuristics.h` (+ .cpp): move features, `ur dataset`, `ur heval`
+  (heuristic model files). `tools/heuristics.py`, `fit_terms.py`, `ladder.py`, `card.py`:
+  heuristic analysis; results in `heuristics/README.md`.
 - `tools/verify_small.py`: independent Python rules + policy iteration on small classes.
 - `tools/compare_values.py`: max difference between value files in two data dirs.
 - `PROGRESS.md`: running log of results and decisions.
