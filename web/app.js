@@ -2,6 +2,9 @@
 
 // All rules and values come from the server (/api/analyze); this file only draws the
 // board, rolls dice, and keeps score.
+//
+// Every move or pass is recorded as an entry holding the position before it, so the
+// log, the ratings, the chart, review and rewinding are all derived from game.entries.
 
 const PIECES = 7;
 const ROSETTES = new Set([4, 8, 14]);
@@ -20,9 +23,45 @@ const RATINGS = [
 const $ = (id) => document.getElementById(id);
 const other = (p) => (p === 'you' ? 'bot' : 'you');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const accuracy = (avgLossPts) => 100 * Math.exp(-avgLossPts / 0.4);
 
 let game = null;
 let gameToken = 0;
+
+// ---------- settings (remembered in this browser) ----------
+
+const SETTINGS = {
+  botLevel: ['value', '0.75'],
+  firstPlayer: ['value', 'random'],
+  ratingsMode: ['value', 'live'],
+  showWin: ['checked', true],
+  showBest: ['checked', true],
+  showValues: ['checked', false],
+  autoRoll: ['checked', false],
+};
+
+function loadSettings() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem('ur-settings') || '{}');
+  } catch (e) {
+    saved = {};
+  }
+  for (const [id, [prop, def]] of Object.entries(SETTINGS)) $(id)[prop] = id in saved ? saved[id] : def;
+}
+
+function saveSettings() {
+  const out = {};
+  for (const [id, [prop]] of Object.entries(SETTINGS)) out[id] = $(id)[prop];
+  try {
+    localStorage.setItem('ur-settings', JSON.stringify(out));
+  } catch (e) {
+    /* storage unavailable: settings just won't persist */
+  }
+}
+
+const ratingsVisible = () => $('ratingsMode').value === 'live' || (game && game.over);
+const winVisible = () => $('showWin').checked || (game && game.over);
 
 // ---------- board geometry ----------
 
@@ -31,6 +70,14 @@ function cellOf(side, sq) {
   const col = sq <= 4 ? 4 - sq : sq <= 12 ? sq - 5 : 20 - sq;
   const row = sq >= 5 && sq <= 12 ? 1 : side === 'you' ? 2 : 0;
   return { row, col };
+}
+
+// Cell for a move endpoint: square 0 is the start pile, EXIT the home pile.
+function endpointCell(side, sq) {
+  const row = side === 'you' ? 2 : 0;
+  if (sq === 0) return { row, col: 4 };
+  if (sq === EXIT) return { row, col: 5 };
+  return cellOf(side, sq);
 }
 
 // Inverse: what a grid cell is.
@@ -44,13 +91,14 @@ function cellInfo(row, col) {
 
 // ---------- helpers ----------
 
-const finished = (side) => PIECES - game.side[side].waiting - game.side[side].board.size;
+const finishedOf = (side) => PIECES - side.waiting - side.board.size;
 const squares = (set) => (set.size ? [...set].sort((a, b) => a - b).join(',') : '-');
 const parseSquares = (text) => new Set(text === '-' ? [] : text.split(',').map(Number));
 const pct = (p) => (100 * p).toFixed(1) + '%';
-
-// Provisional; calibrated with `ur calibrate` (see PROGRESS.md).
-const accuracy = (avgLossPts) => 100 * Math.exp(-avgLossPts / 0.4);
+const cloneSides = (s) => ({
+  you: { board: new Set(s.you.board), waiting: s.you.waiting },
+  bot: { board: new Set(s.bot.board), waiting: s.bot.waiting },
+});
 
 function rate(lossPts) {
   for (const [limit, name] of RATINGS) if (lossPts <= limit) return name;
@@ -63,9 +111,11 @@ function describe(m) {
   return `${from}→${to}${m.capture ? ' ×' : ''}${m.extra ? ' ✦' : ''}`;
 }
 
-async function analyze(mover) {
-  const me = game.side[mover];
-  const them = game.side[other(mover)];
+const bestIndex = (moves) => moves.reduce((b, m, i) => (m.value > moves[b].value ? i : b), 0);
+
+async function analyze(sides, mover) {
+  const me = sides[mover];
+  const them = sides[other(mover)];
   const q = new URLSearchParams({
     mine: squares(me.board), theirs: squares(them.board), mw: me.waiting, tw: them.waiting,
   });
@@ -92,12 +142,13 @@ function newGame() {
     moves: [],
     hint: false,
     hover: null,
-    last: null,
-    history: [],
-    decisions: [],
+    entries: [],
     over: false,
+    winner: null,
+    review: null, // index into entries while reviewing
+    mistake: null, // entry index of your last non-best move, for the banner
+    undos: 0,
   };
-  $('log').innerHTML = '';
   setStatus(game.turn === 'you' ? 'You go first.' : 'Bot goes first.');
   render();
   startTurn();
@@ -113,14 +164,13 @@ async function startTurn() {
   render();
   let a;
   try {
-    a = await analyze(game.turn);
+    a = await analyze(game.side, game.turn);
   } catch (e) {
     setStatus('Server error: ' + e.message + ' (is ./build/ur serve running?)');
     return;
   }
   if (token !== game.token) return;
   game.analysis = a;
-  game.history.push(game.turn === 'you' ? a.value : 1 - a.value);
   if (game.turn === 'you' && !$('autoRoll').checked) {
     game.phase = 'await-roll';
     setStatus('Your turn. Roll the dice.');
@@ -133,16 +183,22 @@ async function startTurn() {
 }
 
 function doRoll() {
+  const dice = Array.from({ length: 4 }, () => (Math.random() < 0.5 ? 1 : 0));
+  beginDecision(dice);
+}
+
+// Sets up the decision for the current mover with the given dice.
+function beginDecision(dice) {
   const token = game.token;
-  game.dice = Array.from({ length: 4 }, () => (Math.random() < 0.5 ? 1 : 0));
-  game.roll = game.dice.reduce((a, b) => a + b, 0);
+  game.dice = dice;
+  game.roll = dice.reduce((a, b) => a + b, 0);
   game.moves = game.analysis.rolls[game.roll].moves;
   const who = game.turn === 'you' ? 'You' : 'Bot';
 
   if (game.moves.length === 0) {
     game.phase = 'passing';
     setStatus(`${who} rolled ${game.roll}: ${game.roll === 0 ? 'no move' : 'no legal move'}, turn passes.`);
-    addLog(game.turn, game.roll, null, null, null);
+    record(null);
     render();
     setTimeout(() => {
       if (token !== game.token) return;
@@ -159,7 +215,7 @@ function doRoll() {
     game.phase = 'bot-moving';
     setStatus(`Bot rolled ${game.roll}…`);
     render();
-    setTimeout(() => token === game.token && botMove(), 750);
+    setTimeout(() => token === game.token && applyMove(botChoice(game.moves)), 750);
   }
 }
 
@@ -176,33 +232,46 @@ function botChoice(moves) {
   return moves[moves.length - 1];
 }
 
-function botMove() {
-  applyMove(botChoice(game.moves));
+// Records the current decision (m = chosen move, or null for a pass).
+function record(m) {
+  const moves = game.moves;
+  const best = moves.length ? bestIndex(moves) : -1;
+  const chosen = m ? moves.indexOf(m) : -1;
+  const v = game.analysis.value;
+  game.entries.push({
+    mover: game.turn,
+    side: cloneSides(game.side),
+    analysis: game.analysis,
+    dice: game.dice,
+    roll: game.roll,
+    moves,
+    chosen,
+    best,
+    lossPts: m ? (moves[best].value - m.value) * 100 : 0,
+    pYou: game.turn === 'you' ? v : 1 - v, // before the roll
+  });
+  return game.entries.length - 1;
 }
 
 function applyMove(m) {
   const mover = game.turn;
-  const best = Math.max(...game.moves.map((x) => x.value));
-  const lossPts = (best - m.value) * 100;
-  const forced = game.moves.length === 1;
-  if (mover === 'you' && !forced) game.decisions.push(lossPts);
-  addLog(mover, game.roll, m, forced ? 'Forced' : rate(lossPts), forced ? null : lossPts);
+  const idx = record(m);
+  const e = game.entries[idx];
+  if (mover === 'you') game.mistake = e.moves.length > 1 && e.lossPts > 1e-7 ? idx : null;
 
   game.side[mover] = { board: parseSquares(m.after.mine), waiting: m.after.mw };
   game.side[other(mover)] = { board: parseSquares(m.after.theirs), waiting: m.after.tw };
-  game.last = { mover, from: m.from, to: m.to };
   game.moves = [];
   game.hover = null;
 
-  if (finished(mover) === PIECES) {
+  if (finishedOf(game.side[mover]) === PIECES) {
     game.over = true;
+    game.winner = mover;
     game.phase = 'over';
-    game.history.push(mover === 'you' ? 1 : 0);
-    const d = game.decisions;
-    const avg = d.length ? d.reduce((a, b) => a + b, 0) / d.length : 0;
+    const s = summary('you');
     setStatus(
       (mover === 'you' ? 'You win!' : 'The bot wins.') +
-        (d.length ? ` Accuracy ${accuracy(avg).toFixed(1)} (avg loss ${avg.toFixed(3)} pts over ${d.length} decisions).` : '')
+        (s.n ? ` Your accuracy ${s.acc.toFixed(1)} (avg loss ${s.avg.toFixed(3)} pts over ${s.n} decisions).` : '')
     );
     render();
     return;
@@ -213,45 +282,122 @@ function applyMove(m) {
 }
 
 function onPick(from) {
-  if (game.phase !== 'await-move') return;
+  if (game.phase !== 'await-move' || game.review !== null) return;
   const m = game.moves.find((x) => x.from === from);
   if (m) applyMove(m);
+}
+
+// Rewinds the game to just before entry i: same position, same roll, decide again.
+function rewindTo(i) {
+  const e = game.entries[i];
+  game.token = ++gameToken; // cancels pending bot moves / turn changes
+  game.entries = game.entries.slice(0, i);
+  game.side = cloneSides(e.side);
+  game.turn = e.mover;
+  game.analysis = e.analysis;
+  game.over = false;
+  game.winner = null;
+  game.review = null;
+  game.mistake = null;
+  game.hint = false;
+  game.undos++;
+  setStatus('Rewound. ' + (e.mover === 'you' ? 'Choose again.' : 'The bot moves again.'));
+  beginDecision(e.dice);
+}
+
+function undo() {
+  for (let i = game.entries.length - 1; i >= 0; i--) {
+    const e = game.entries[i];
+    if (e.mover === 'you' && e.moves.length > 1) return rewindTo(i);
+  }
+}
+
+// Stats for one player's real decisions (2+ legal moves).
+function summary(who) {
+  const losses = game.entries.filter((e) => e.mover === who && e.moves.length > 1).map((e) => e.lossPts);
+  const n = losses.length;
+  const total = losses.reduce((a, b) => a + b, 0);
+  const avg = n ? total / n : 0;
+  return { n, total, avg, acc: accuracy(avg), best: losses.filter((x) => x <= 1e-7).length };
+}
+
+// ---------- review ----------
+
+function openReview(i) {
+  if (!game || i < 0 || i >= game.entries.length) return;
+  game.review = i;
+  render();
+  $('reviewBar').scrollIntoView({ block: 'nearest' });
+}
+
+function closeReview() {
+  game.review = null;
+  render();
 }
 
 // ---------- rendering ----------
 
 function setStatus(text) {
+  if (game) game.status = text;
   $('status').textContent = text;
 }
 
+// Loss in points for display: two decimals below 1 so small losses don't show as 0.0.
+const fmtLoss = (x) => (x < 1 ? x.toFixed(2) : x.toFixed(1));
+
 function render() {
   if (!game) return;
-  renderBoard();
-  renderDice();
+  const reviewing = game.review !== null;
+  const e = reviewing ? game.entries[game.review] : null;
+  const sides = reviewing ? e.side : game.side;
+
+  $('status').textContent = reviewing
+    ? `Reviewing move ${game.review + 1}. The game continues when you go back.`
+    : game.status || '';
+  renderBoard(sides, reviewing ? e : null);
+  renderDice(reviewing ? e.dice : game.dice, reviewing ? e.roll : game.roll);
+  renderReviewBar();
+  renderMistake();
   renderPanel();
-  $('rollBtn').disabled = game.phase !== 'await-roll';
-  $('hintBtn').disabled = game.phase !== 'await-move' || game.moves.length < 2;
-  const label = (s) => `waiting ${game.side[s].waiting} · finished ${finished(s)}`;
+  renderLog();
+
+  const idle = reviewing || game.over;
+  $('rollBtn').disabled = idle || game.phase !== 'await-roll';
+  $('hintBtn').disabled = idle || game.phase !== 'await-move' || game.moves.length < 2;
+  $('undoBtn').disabled = !game.entries.some((x) => x.mover === 'you' && x.moves.length > 1);
+  const label = (s) => `waiting ${sides[s].waiting} · finished ${finishedOf(sides[s])}`;
   $('botCount').textContent = label('bot');
   $('youCount').textContent = label('you');
 }
 
-function renderBoard() {
+// review: the entry being reviewed (marks its played and best moves), or null for play.
+function renderBoard(sides, review) {
   const board = $('board');
   board.innerHTML = '';
   game.hover = null;
-  const yourMoves = game.phase === 'await-move' ? game.moves : [];
+  const yourMoves = !review && game.phase === 'await-move' ? game.moves : [];
   const byFrom = new Map(yourMoves.map((m) => [m.from, m]));
   const best = yourMoves.length ? Math.max(...yourMoves.map((m) => m.value)) : null;
   const showValues = $('showValues').checked;
   const hintFroms = game.hint ? new Set(yourMoves.filter((m) => m.value === best).map((m) => m.from)) : new Set();
 
-  const lastCells = [];
-  if (game.last) {
-    const { mover, from, to } = game.last;
-    const row = mover === 'you' ? 2 : 0;
-    lastCells.push(['last-from', from === 0 ? { row, col: 4 } : cellOf(mover, from)]);
-    lastCells.push(['last-to', to === EXIT ? { row, col: 5 } : cellOf(mover, to)]);
+  // Cell markers: [class, cell].
+  const marks = [];
+  if (review) {
+    if (review.chosen >= 0) {
+      const m = review.moves[review.chosen];
+      marks.push(['mark-played', endpointCell(review.mover, m.from)], ['mark-played', endpointCell(review.mover, m.to)]);
+    }
+    if (review.best >= 0 && review.best !== review.chosen && reviewShowsBest(review)) {
+      const m = review.moves[review.best];
+      marks.push(['mark-best', endpointCell(review.mover, m.from)], ['mark-best', endpointCell(review.mover, m.to)]);
+    }
+  } else {
+    const last = game.entries.length ? game.entries[game.entries.length - 1] : null;
+    if (last && last.chosen >= 0) {
+      const m = last.moves[last.chosen];
+      marks.push(['last-from', endpointCell(last.mover, m.from)], ['last-to', endpointCell(last.mover, m.to)]);
+    }
   }
 
   const badge = (m) => {
@@ -266,12 +412,12 @@ function renderBoard() {
       const info = cellInfo(row, col);
       const cell = document.createElement('div');
       cell.className = 'cell';
-      for (const [cls, c] of lastCells) if (c.row === row && c.col === col) cell.classList.add(cls);
+      for (const [cls, c] of marks) if (c.row === row && c.col === col) cell.classList.add(cls);
 
       if (info.pile) {
         cell.classList.add('pile');
-        const s = game.side[info.side];
-        const n = info.pile === 'start' ? s.waiting : finished(info.side);
+        const s = sides[info.side];
+        const n = info.pile === 'start' ? s.waiting : finishedOf(s);
         const stack = document.createElement('div');
         stack.className = 'stack';
         for (let i = 0; i < n; i++) {
@@ -295,9 +441,9 @@ function renderBoard() {
         cell.title = `square ${info.sq}`;
         let owner = null;
         if (info.side === null) {
-          if (game.side.you.board.has(info.sq)) owner = 'you';
-          else if (game.side.bot.board.has(info.sq)) owner = 'bot';
-        } else if (game.side[info.side].board.has(info.sq)) {
+          if (sides.you.board.has(info.sq)) owner = 'you';
+          else if (sides.bot.board.has(info.sq)) owner = 'bot';
+        } else if (sides[info.side].board.has(info.sq)) {
           owner = info.side;
         }
         if (owner) {
@@ -329,15 +475,15 @@ function setHover(from) {
   for (const c of cells) c.classList.remove('target');
   const m = from === null ? null : game.moves.find((x) => x.from === from);
   if (!m) return;
-  const t = m.to === EXIT ? { row: 2, col: 5 } : cellOf('you', m.to);
+  const t = endpointCell('you', m.to);
   cells[t.row * 8 + t.col].classList.add('target');
 }
 
-function renderDice() {
+function renderDice(dice, roll) {
   const el = $('dice');
   el.innerHTML = '';
-  if (!game.dice) return;
-  for (const d of game.dice) {
+  if (!dice) return;
+  for (const d of dice) {
     el.insertAdjacentHTML(
       'beforeend',
       `<svg class="die" viewBox="0 0 32 30"><polygon points="16,2 30,28 2,28"/>${
@@ -345,31 +491,97 @@ function renderDice() {
       }</svg>`
     );
   }
-  el.insertAdjacentHTML('beforeend', `<span class="roll-num">${game.roll}</span>`);
+  el.insertAdjacentHTML('beforeend', `<span class="roll-num">${roll}</span>`);
+}
+
+// In review, the best move and ratings are shown only when ratings are visible, or for
+// your own mistakes when "show best move after a mistake" is on.
+function reviewShowsBest(e) {
+  return ratingsVisible() || (e.mover === 'you' && $('showBest').checked);
+}
+
+function renderReviewBar() {
+  const bar = $('reviewBar');
+  if (game.review === null) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const i = game.review;
+  const e = game.entries[i];
+  const who = e.mover === 'you' ? 'You' : 'Bot';
+  let text = `Move ${i + 1} of ${game.entries.length}: ${who} rolled ${e.roll}, `;
+  if (e.chosen < 0) {
+    text += 'no move (pass).';
+  } else {
+    const m = e.moves[e.chosen];
+    text += `played <span class="played">${describe(m)}</span>`;
+    if (e.moves.length === 1) {
+      text += ' (forced).';
+    } else if (reviewShowsBest(e)) {
+      const b = e.moves[e.best];
+      if (e.best === e.chosen) {
+        text += ` — the best move (${pct(m.value)}).`;
+      } else {
+        text += ` (${pct(m.value)}); best was <span class="bestmove">${describe(b)}</span> (${pct(b.value)})`;
+        if (ratingsVisible()) text += `: ${rate(e.lossPts)} −${e.lossPts.toFixed(2)}`;
+        text += '.';
+      }
+    } else {
+      text += '.';
+    }
+  }
+  $('reviewText').innerHTML = text;
+  $('revPrev').disabled = i === 0;
+  $('revNext').disabled = i === game.entries.length - 1;
+}
+
+function renderMistake() {
+  const el = $('mistake');
+  const i = game.mistake;
+  if (i === null || game.review !== null || !$('showBest').checked || !game.entries[i]) {
+    el.hidden = true;
+    return;
+  }
+  const e = game.entries[i];
+  const m = e.moves[e.chosen];
+  const b = e.moves[e.best];
+  const head = ratingsVisible() ? `${rate(e.lossPts)} (−${e.lossPts.toFixed(2)} pts)` : 'Not the best move';
+  el.innerHTML =
+    `<b>${head}:</b> you played ${describe(m)} with a ${e.roll}; ` +
+    `the best move was <b>${describe(b)}</b> (${pct(b.value)} vs ${pct(m.value)}). ` +
+    `<button id="mistakeReview">Show on board</button>`;
+  el.hidden = false;
+  $('mistakeReview').addEventListener('click', () => openReview(i));
 }
 
 function renderPanel() {
-  const p = game.history.length ? game.history[game.history.length - 1] : 0.5;
-  $('winFill').style.width = 100 * p + '%';
-  $('winYou').textContent = game.history.length ? pct(p) : '–';
-  $('winBot').textContent = game.history.length ? pct(1 - p) : '–';
+  const showWin = winVisible();
+  // Win probability before each move, plus the current position.
+  const hist = game.entries.map((e) => e.pYou);
+  if (game.over) hist.push(game.winner === 'you' ? 1 : 0);
+  else if (game.analysis && game.phase !== 'analyzing')
+    hist.push(game.turn === 'you' ? game.analysis.value : 1 - game.analysis.value);
+  const p = hist.length ? hist[hist.length - 1] : 0.5;
+  $('winFill').style.width = (showWin ? 100 * p : 50) + '%';
+  $('winYou').textContent = showWin && hist.length ? pct(p) : '–';
+  $('winBot').textContent = showWin && hist.length ? pct(1 - p) : '–';
+  drawChart(showWin ? hist : []);
 
-  const d = game.decisions;
-  if (d.length) {
-    const total = d.reduce((a, b) => a + b, 0);
-    const avg = total / d.length;
-    const bestCount = d.filter((x) => x <= 1e-7).length;
-    $('statLoss').textContent = avg.toFixed(3) + ' pts';
-    $('statBest').textContent = `${Math.round((100 * bestCount) / d.length)}% of ${d.length}`;
-    $('statTotal').textContent = total.toFixed(1) + ' pts';
-    $('statAccuracy').textContent = accuracy(avg).toFixed(1);
-  } else {
-    for (const id of ['statLoss', 'statBest', 'statTotal', 'statAccuracy']) $(id).textContent = '–';
+  const visible = ratingsVisible();
+  $('statsHidden').hidden = visible;
+  for (const who of ['you', 'bot']) {
+    const s = summary(who);
+    const suffix = who === 'you' ? 'You' : 'Bot';
+    const show = visible && s.n > 0;
+    $('acc' + suffix).textContent = show ? s.acc.toFixed(1) : '–';
+    $('loss' + suffix).textContent = show ? s.avg.toFixed(3) : '–';
+    $('best' + suffix).textContent = show ? `${Math.round((100 * s.best) / s.n)}% of ${s.n}` : '–';
+    $('total' + suffix).textContent = show ? s.total.toFixed(1) + ' pts' : '–';
   }
-  drawChart();
 }
 
-function drawChart() {
+function drawChart(hist) {
   const c = $('winChart');
   const ctx = c.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
@@ -385,7 +597,6 @@ function drawChart() {
   ctx.lineTo(w, h / 2);
   ctx.stroke();
   ctx.setLineDash([]);
-  const hist = game.history;
   if (hist.length < 2) return;
   ctx.strokeStyle = style.getPropertyValue('--accent');
   ctx.lineWidth = 2;
@@ -396,38 +607,79 @@ function drawChart() {
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   });
   ctx.stroke();
+  if (game.review !== null) {
+    // Marker for the move being reviewed.
+    const x = (game.review / (hist.length - 1)) * w;
+    ctx.strokeStyle = style.getPropertyValue('--muted');
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
 }
 
-function addLog(mover, roll, m, rating, lossPts) {
-  const li = document.createElement('li');
-  li.className = mover;
-  const showRating = mover === 'bot' || $('showRating').checked;
-  const left = `<span><span class="who">${mover === 'you' ? 'You' : 'Bot'}</span> ${roll}: ${
-    m ? describe(m) : 'pass'
-  }</span>`;
-  let right = '';
-  if (rating && showRating) {
-    const loss = lossPts && lossPts > 1e-7 ? ` −${lossPts.toFixed(1)}` : '';
-    right = `<span class="tag ${rating}">${rating}${loss}</span>`;
-  }
-  li.innerHTML = left + right;
-  $('log').prepend(li);
+function renderLog() {
+  const log = $('log');
+  log.innerHTML = '';
+  const visible = ratingsVisible();
+  game.entries.forEach((e, i) => {
+    const li = document.createElement('li');
+    li.className = e.mover + (game.review === i ? ' current' : '');
+    const m = e.chosen >= 0 ? e.moves[e.chosen] : null;
+    let right = '';
+    if (m && e.moves.length === 1) {
+      right = visible ? '<span class="tag Forced">Forced</span>' : '';
+    } else if (m && visible) {
+      const r = rate(e.lossPts);
+      const loss = e.lossPts > 1e-7 ? ` −${fmtLoss(e.lossPts)}` : '';
+      right = `<span class="tag ${r}">${r}${loss}</span>`;
+    } else if (m && e.mover === 'you' && e.lossPts > 1e-7 && $('showBest').checked) {
+      right = '<span class="tag Hidden">not best</span>';
+    }
+    li.innerHTML = `<span><span class="num">${i + 1}.</span> <span class="who">${
+      e.mover === 'you' ? 'You' : 'Bot'
+    }</span> ${e.roll}: ${m ? describe(m) : 'pass'}</span>${right}`;
+    li.addEventListener('click', () => openReview(i));
+    log.prepend(li);
+  });
 }
 
 // ---------- wiring ----------
 
 $('newGame').addEventListener('click', newGame);
-$('rollBtn').addEventListener('click', () => game && game.phase === 'await-roll' && doRoll());
+$('rollBtn').addEventListener('click', () => game && game.phase === 'await-roll' && game.review === null && doRoll());
 $('hintBtn').addEventListener('click', () => {
   if (!game || game.phase !== 'await-move') return;
   game.hint = true;
-  renderBoard();
+  render();
 });
-$('showValues').addEventListener('change', () => game && renderBoard());
+$('undoBtn').addEventListener('click', () => game && undo());
+$('revPrev').addEventListener('click', () => openReview(game.review - 1));
+$('revNext').addEventListener('click', () => openReview(game.review + 1));
+$('revExit').addEventListener('click', closeReview);
+$('revPlay').addEventListener('click', () => rewindTo(game.review));
+
+for (const id of Object.keys(SETTINGS)) {
+  $(id).addEventListener('change', () => {
+    saveSettings();
+    if (game) render();
+  });
+}
+
 document.addEventListener('keydown', (e) => {
-  if ((e.key === ' ' || e.key === 'Enter') && game && game.phase === 'await-roll') {
+  if (!game || e.target.tagName === 'SELECT') return;
+  if (game.review !== null) {
+    if (e.key === 'ArrowLeft') openReview(game.review - 1);
+    else if (e.key === 'ArrowRight') openReview(game.review + 1);
+    else if (e.key === 'Escape') closeReview();
+    return;
+  }
+  if ((e.key === ' ' || e.key === 'Enter') && game.phase === 'await-roll') {
     e.preventDefault();
     doRoll();
   }
 });
-window.addEventListener('resize', () => game && drawChart());
+window.addEventListener('resize', () => game && render());
+
+loadSettings();

@@ -34,6 +34,14 @@
 
   <main>
     <section class="play">
+      <div id="reviewBar" class="review-bar" hidden>
+        <button id="revPrev" title="Previous move (←)">◀</button>
+        <div id="reviewText" class="review-text"></div>
+        <button id="revNext" title="Next move (→)">▶</button>
+        <button id="revPlay" title="Rewind the game to this point">Play from here</button>
+        <button id="revExit" class="primary">Back to game</button>
+      </div>
+
       <div class="side-label bot">Bot <span id="botCount"></span></div>
       <div id="board" class="board" aria-label="Game board"></div>
       <div class="side-label you">You <span id="youCount"></span></div>
@@ -44,38 +52,54 @@
         <button id="rollBtn" class="primary" disabled>Roll</button>
       </div>
 
+      <div id="mistake" class="mistake" hidden></div>
+
       <div class="assist">
         <button id="hintBtn" disabled>Hint</button>
+        <button id="undoBtn" disabled title="Rewind to your last move and choose again">Undo</button>
         <label><input type="checkbox" id="showValues"> Show move values</label>
         <label><input type="checkbox" id="autoRoll"> Auto-roll</label>
-        <label><input type="checkbox" id="showRating" checked> Rate moves as I play</label>
+      </div>
+      <div class="assist">
+        <label>Ratings
+          <select id="ratingsMode">
+            <option value="live">Live</option>
+            <option value="after">After the game</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="showWin" checked> Show win probability</label>
+        <label><input type="checkbox" id="showBest" checked> Show best move after a mistake</label>
       </div>
     </section>
 
     <aside>
-      <div class="panel">
-        <h2>Your win probability</h2>
+      <div class="panel" id="winPanel">
+        <h2>Win probability</h2>
         <div class="winlabels"><span>You <b id="winYou">–</b></span><span>Bot <b id="winBot">–</b></span></div>
         <div class="winbar"><div id="winFill"></div></div>
         <canvas id="winChart" width="320" height="90" aria-label="Win probability over the game"></canvas>
       </div>
 
       <div class="panel">
-        <h2>Your play</h2>
-        <dl class="stats">
-          <div><dt>Accuracy</dt><dd id="statAccuracy">–</dd></div>
-          <div><dt>Avg loss / decision</dt><dd id="statLoss">–</dd></div>
-          <div><dt>Best moves</dt><dd id="statBest">–</dd></div>
-          <div><dt>Given away (total)</dt><dd id="statTotal">–</dd></div>
-        </dl>
-        <p class="note">Loss = optimal move's win probability minus yours, in percentage
-          points; only real decisions (2+ legal moves) count. Accuracy = 100·e<sup>−avg loss / 0.4</sup>
-          (provisional): the Expert bot scores ≈88, Strong ≈67, random play ≈10.
-          Percentages in the bot menu are its win rate against perfect play.</p>
+        <h2>Ratings</h2>
+        <table class="stats" id="statsTable">
+          <thead><tr><th></th><th>You</th><th>Bot</th></tr></thead>
+          <tbody>
+            <tr><th>Accuracy</th><td id="accYou">–</td><td id="accBot">–</td></tr>
+            <tr><th>Avg loss</th><td id="lossYou">–</td><td id="lossBot">–</td></tr>
+            <tr><th>Best moves</th><td id="bestYou">–</td><td id="bestBot">–</td></tr>
+            <tr><th>Given away</th><td id="totalYou">–</td><td id="totalBot">–</td></tr>
+          </tbody>
+        </table>
+        <p id="statsHidden" class="note" hidden>Hidden until the game ends.</p>
+        <p class="note">Loss = the best move's win probability minus the played move's, in
+          percentage points; only real decisions (2+ legal moves) count. Accuracy =
+          100·e<sup>−avg loss / 0.4</sup>: the Expert bot averages ≈88, Strong ≈67, random play ≈10.
+          Bot menu percentages are win rates against perfect play.</p>
       </div>
 
       <div class="panel log-panel">
-        <h2>Moves</h2>
+        <h2>Moves <span class="hint-text">click a move to review it</span></h2>
         <ol id="log" class="log"></ol>
       </div>
     </aside>
