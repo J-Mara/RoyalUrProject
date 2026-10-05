@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "certify.h"
+#include "features.h"
+#include "heuristics.h"
 #include "index.h"
 #include "server.h"
 #include "sim.h"
@@ -35,6 +37,8 @@ void usage() {
                  "  ur query MINE THEIRS MW TW  move values in a position, e.g. ur query 1,6 5,8 4 5\n"
                  "                              (squares 1..14 or -, then waiting counts)\n"
                  "  ur stats [N=7]              how close best and second-best moves are, greedy agreement\n"
+                 "  ur dataset GAMES T FILE     decisions from softmax-T self-play, with move features\n"
+                 "  ur heval GAMES MODEL        heuristic vs optimal; MODEL = model file or w1,...,wF\n"
                  "  ur certify [threads] [gap=1e-12]\n"
                  "                              interval iteration: certify every decision, write\n"
                  "                              data/policy_X_Y.bin, bound the error of data/values\n"
@@ -344,12 +348,7 @@ int calibrate(long games, const std::string& temps) {
                     } else if (lv.t == -2) {
                         pick = choose(Policy::Greedy, solver, s, roll, list, rng);
                     } else {
-                        double w[kPieces], sum = 0;
-                        for (int i = 0; i < list.size; ++i) sum += w[i] = std::exp(-(top - v[i]) * 100 / lv.t);
-                        double r = std::uniform_real_distribution<double>(0, sum)(rng);
-                        pick = list.size - 1;
-                        for (int i = 0; i < list.size; ++i)
-                            if ((r -= w[i]) <= 0) { pick = i; break; }
+                        pick = chooseSoftmax(solver, s, list, lv.t, rng);
                     }
                     if (list.size > 1) {
                         double loss = (top - v[pick]) * 100;
@@ -465,6 +464,47 @@ int policyCheck() {
     return mismatches == 0 ? 0 : 1;
 }
 
+// Loads every class (for commands that need the whole game).
+bool loadAll(Solver& solver) {
+    bool ok = true;
+    forEachPair(kPieces, [&](int x, int y) { ok = ok && loadPair(solver, x, y); });
+    if (!ok) std::fprintf(stderr, "the full game must be solved first (ur solve 7)\n");
+    return ok;
+}
+
+int dataset(long games, double t, const std::string& path) {
+    Indexer ix;
+    Solver solver(ix);
+    return loadAll(solver) ? writeDataset(solver, games, t, path) : 1;
+}
+
+// spec is either a model file (see loadHeuristic) or comma-separated weights, one per
+// feature in Feature order.
+int heval(long games, const std::string& spec) {
+    Heuristic h;
+    if (spec.find(',') == std::string::npos) {
+        std::string error;
+        if (!loadHeuristic(spec, h, error)) {
+            std::fprintf(stderr, "%s\n", error.c_str());
+            return 2;
+        }
+    } else {
+        std::vector<double> w;
+        std::istringstream in(spec);
+        for (std::string tok; std::getline(in, tok, ',');) w.push_back(std::atof(tok.c_str()));
+        if (w.size() != size_t(kNumFeatures)) {
+            std::fprintf(stderr, "need %d weights, in this order:", int(kNumFeatures));
+            for (const char* n : kFeatureNames) std::fprintf(stderr, " %s", n);
+            std::fprintf(stderr, "\n");
+            return 2;
+        }
+        h = heuristicFromWeights(w);
+    }
+    Indexer ix;
+    Solver solver(ix);
+    return loadAll(solver) ? evaluateHeuristic(solver, games, h) : 1;
+}
+
 // Loads every class and serves the practice UI.
 int serveUi(int port) {
     Indexer ix;
@@ -504,6 +544,8 @@ int main(int argc, char** argv) {
     }
     std::string cmd = argv[1];
     if (cmd == "query" && argc == 6) return query(argv);
+    if (cmd == "dataset" && argc == 5) return dataset(std::atol(argv[2]), std::atof(argv[3]), argv[4]);
+    if (cmd == "heval" && argc == 4) return heval(std::atol(argv[2]), argv[3]);
     if (cmd == "certify")
         return certify(argc > 2 ? std::atoi(argv[2]) : int(std::thread::hardware_concurrency()),
                        argc > 3 ? std::atof(argv[3]) : 1e-12);

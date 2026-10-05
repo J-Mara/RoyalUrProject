@@ -1,5 +1,7 @@
 #include "sim.h"
 
+#include <cmath>
+
 namespace ur {
 
 const char* policyName(Policy p) {
@@ -32,6 +34,26 @@ int choose(Policy p, const Solver& solver, const State& s, int roll, const MoveL
         }
     }
     return 0;
+}
+
+int chooseSoftmax(const Solver& solver, const State& s, const MoveList& list, double t,
+                  std::mt19937_64& rng) {
+    double v[kPieces], top = -1;
+    int best = 0;
+    for (int i = 0; i < list.size; ++i) {
+        v[i] = solver.moveValue(s, list[i]);
+        if (v[i] > top) {
+            top = v[i];
+            best = i;
+        }
+    }
+    if (t <= 0 || list.size == 1) return best;
+    double w[kPieces], sum = 0;
+    for (int i = 0; i < list.size; ++i) sum += w[i] = std::exp(-(top - v[i]) * 100 / t);
+    double r = std::uniform_real_distribution<double>(0, sum)(rng);
+    for (int i = 0; i < list.size; ++i)
+        if ((r -= w[i]) <= 0) return i;
+    return list.size - 1;
 }
 
 bool playOut(State s, Policy first, Policy second, const Solver& solver, std::mt19937_64& rng) {
