@@ -1,0 +1,16 @@
+# fitted by tools/fit_terms.py from heuristics/v1.terms
+17 capture
+4 capture*opp_waiting
+16 central
+-6 leave_central
+-13 leave_central*my_waiting
+5 rosette
+2 enter
+-10 enters_shared
+40 enters_shared*from_pos
+-15 bear_off
+18 bear_off*from_pos
+1 behind_from
+-1 behind_to
+-5 risk_to
+7 pressure

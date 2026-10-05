@@ -71,7 +71,12 @@ int pickByPoints(const State& s, const MoveList& list, const Heuristic& h) {
     for (int i = 0; i < list.size; ++i) {
         Features f = moveFeatures(s, list[i]);
         double score = 1e-6 * list[i].from;  // tie-break: most advanced piece
-        for (const HeuristicTerm& t : h) score += t.weight * f[size_t(t.a)] * (t.b < 0 ? 1.0 : f[size_t(t.b)]);
+        for (const HeuristicTerm& t : h) {
+            if ((t.fromEq >= 0 && list[i].from != t.fromEq) || (t.toEq >= 0 && list[i].to != t.toEq)) continue;
+            double v = t.weight;
+            for (int k : t.features) v *= f[size_t(k)];
+            score += v;
+        }
         if (score > bestScore) {
             bestScore = score;
             best = i;
@@ -85,7 +90,7 @@ int pickByPoints(const State& s, const MoveList& list, const Heuristic& h) {
 Heuristic heuristicFromWeights(const std::vector<double>& weights) {
     Heuristic h;
     for (int k = 0; k < kNumFeatures && k < int(weights.size()); ++k)
-        if (weights[size_t(k)] != 0) h.push_back({weights[size_t(k)], k, -1});
+        if (weights[size_t(k)] != 0) h.push_back({weights[size_t(k)], {k}});
     return h;
 }
 
@@ -106,14 +111,22 @@ bool loadHeuristic(const std::string& path, Heuristic& h, std::string& error) {
             error = path + ":" + std::to_string(n) + ": expected 'weight term'";
             return false;
         }
-        size_t star = term.find('*');
-        int a = featureIndex(term.substr(0, star));
-        int b = star == std::string::npos ? -1 : featureIndex(term.substr(star + 1));
-        if (a < 0 || (star != std::string::npos && b < 0)) {
-            error = path + ":" + std::to_string(n) + ": unknown feature in '" + term + "'";
-            return false;
+        HeuristicTerm t{w, {}};
+        std::istringstream parts(term);
+        for (std::string part; std::getline(parts, part, '*');) {
+            int k = featureIndex(part);
+            if (k >= 0) {
+                t.features.push_back(k);
+            } else if (part.rfind("from=", 0) == 0) {
+                t.fromEq = std::atoi(part.c_str() + 5);
+            } else if (part.rfind("to=", 0) == 0) {
+                t.toEq = std::atoi(part.c_str() + 3);
+            } else {
+                error = path + ":" + std::to_string(n) + ": unknown part '" + part + "' in '" + term + "'";
+                return false;
+            }
         }
-        h.push_back({w, a, b});
+        h.push_back(t);
     }
     return true;
 }

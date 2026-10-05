@@ -1,0 +1,18 @@
+# Candidate teachable terms
+capture
+capture*opp_waiting
+central
+leave_central
+leave_central*my_waiting
+rosette
+enter
+enters_shared
+enters_shared*from_pos      # stepping into the shared row from square 4 vs 1-3
+bear_off
+bear_off*from_pos           # bearing off from 13-14 vs 11-12
+to_end_lane
+behind_from                 # escape pieces that many opponents could still catch
+behind_to                   # don't land where many opponents could still catch you
+risk_to
+pressure
+from_pos
