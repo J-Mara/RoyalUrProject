@@ -271,6 +271,37 @@ aside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .tag.Hidden { background: #9a8f80; }
 h2 .hint-text { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; margin-left: 6px; }
 
+/* Rule card panel and badges. */
+.card-badge { bottom: auto; top: -6px; background: #4b3f8f; }
+.card-badge.card-pick { background: #7a5cff; }
+.card-panel {
+  width: min(100%, 640px);
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.card-panel ol { list-style: none; margin: 0; padding: 0; }
+.card-panel li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.card-panel li:last-child { border-bottom: none; }
+.card-panel li.pick { font-weight: 600; }
+.card-panel .mv { min-width: 70px; font-weight: 700; }
+.card-panel .total { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.card-panel .parts { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.card-panel .part { padding: 1px 6px; border-radius: 4px; background: var(--bg); color: var(--muted); font-weight: 400; }
+.card-panel .part.pos { color: var(--best); }
+.card-panel .part.neg { color: var(--blunder); }
+.tag.Card { background: #7a5cff; }
+.tag.Played { background: var(--mistake); }
+
 /* Phones: keep this last so it overrides the rules above. */
 @media (max-width: 600px) {
   main, header { padding-left: 16px; padding-right: 16px; }

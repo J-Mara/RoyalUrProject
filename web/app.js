@@ -38,6 +38,7 @@ const SETTINGS = {
   showBest: ['checked', true],
   showValues: ['checked', false],
   autoRoll: ['checked', false],
+  showCard: ['checked', false],
 };
 
 function loadSettings() {
@@ -109,6 +110,19 @@ function describe(m) {
   const from = m.from === 0 ? 'in' : m.from;
   const to = m.to === EXIT ? 'off' : m.to;
   return `${from}→${to}${m.capture ? ' ×' : ''}${m.extra ? ' ✦' : ''}`;
+}
+
+// The rule card's choice: highest card score, ties to the most advanced piece (as in
+// `ur heval`). -1 if the server sent no card scores.
+function cardPick(moves) {
+  if (!moves.length || !moves[0].card) return -1;
+  let best = 0;
+  moves.forEach((m, i) => {
+    const s = m.card.score + 1e-6 * m.from;
+    const b = moves[best].card.score + 1e-6 * moves[best].from;
+    if (s > b) best = i;
+  });
+  return best;
 }
 
 const bestIndex = (moves) => moves.reduce((b, m, i) => (m.value > moves[b].value ? i : b), 0);
@@ -342,6 +356,9 @@ function setStatus(text) {
   $('status').textContent = text;
 }
 
+// Card points: signed integer (fractions only if the card has them).
+const fmtPts = (p) => (p > 0 ? '+' : p < 0 ? '−' : '') + String(Math.round(Math.abs(p) * 100) / 100);
+
 // Loss in points for display: two decimals below 1 so small losses don't show as 0.0.
 const fmtLoss = (x) => (x < 1 ? x.toFixed(2) : x.toFixed(1));
 
@@ -358,6 +375,7 @@ function render() {
   renderDice(reviewing ? e.dice : game.dice, reviewing ? e.roll : game.roll);
   renderReviewBar();
   renderMistake();
+  renderCard(reviewing ? e : null);
   renderPanel();
   renderLog();
 
@@ -400,11 +418,24 @@ function renderBoard(sides, review) {
     }
   }
 
+  const showCard = $('showCard').checked;
+  const cardChoice = yourMoves.length ? cardPick(yourMoves) : -1;
   const badge = (m) => {
-    const b = document.createElement('span');
-    b.className = 'badge' + (m.value === best ? ' best' : '');
-    b.textContent = pct(m.value);
-    return b;
+    const frag = document.createDocumentFragment();
+    if (showValues) {
+      const b = document.createElement('span');
+      b.className = 'badge' + (m.value === best ? ' best' : '');
+      b.textContent = pct(m.value);
+      frag.appendChild(b);
+    }
+    if (showCard && m.card) {
+      const c = document.createElement('span');
+      c.className = 'badge card-badge' + (yourMoves[cardChoice] === m ? ' card-pick' : '');
+      c.textContent = (yourMoves[cardChoice] === m ? '★ ' : '') + fmtPts(m.card.score);
+      c.title = m.card.parts.map(([l, p]) => `${l}: ${fmtPts(p)}`).join('\n');
+      frag.appendChild(c);
+    }
+    return frag;
   };
 
   for (let row = 0; row < 3; row++) {
@@ -434,7 +465,7 @@ function renderBoard(sides, review) {
           cell.addEventListener('click', () => onPick(0));
           cell.addEventListener('mouseenter', () => setHover(0));
           cell.addEventListener('mouseleave', () => setHover(null));
-          if (showValues) cell.appendChild(badge(byFrom.get(0)));
+          cell.appendChild(badge(byFrom.get(0)));
         }
       } else {
         if (ROSETTES.has(info.sq)) cell.classList.add('rosette');
@@ -456,7 +487,7 @@ function renderBoard(sides, review) {
             p.addEventListener('click', () => onPick(info.sq));
             p.addEventListener('mouseenter', () => setHover(info.sq));
             p.addEventListener('mouseleave', () => setHover(null));
-            if (showValues) cell.appendChild(badge(m));
+            cell.appendChild(badge(m));
           }
           cell.appendChild(p);
         }
@@ -534,6 +565,38 @@ function renderReviewBar() {
   $('reviewText').innerHTML = text;
   $('revPrev').disabled = i === 0;
   $('revNext').disabled = i === game.entries.length - 1;
+}
+
+// Lists the card score of every legal move in the current decision (or the reviewed one).
+function renderCard(review) {
+  const panel = $('cardPanel');
+  const moves = review ? review.moves : game.phase === 'await-move' ? game.moves : [];
+  if (!$('showCard').checked || moves.length === 0 || !moves[0].card) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  const pick = cardPick(moves);
+  const showBest = review ? reviewShowsBest(review) : false;
+  const best = bestIndex(moves);
+  const list = $('cardList');
+  list.innerHTML = '';
+  const order = moves.map((m, i) => i).sort((a, b) => moves[b].card.score - moves[a].card.score);
+  for (const i of order) {
+    const m = moves[i];
+    const li = document.createElement('li');
+    if (i === pick) li.className = 'pick';
+    const parts = m.card.parts
+      .map(([label, p]) => `<span class="part ${p < 0 ? 'neg' : 'pos'}">${label} ${fmtPts(p)}</span>`)
+      .join(' ');
+    let tags = '';
+    if (i === pick) tags += '<span class="tag Card">★ card</span>';
+    if (review && i === review.chosen) tags += '<span class="tag Played">played</span>';
+    if (showBest && i === best) tags += '<span class="tag Best">best</span>';
+    li.innerHTML = `<span class="mv">${describe(m)}</span><span class="total">${fmtPts(m.card.score)}</span>` +
+      `<span class="parts">${parts || '<span class="part">no points</span>'}</span>${tags}`;
+    list.appendChild(li);
+  }
 }
 
 function renderMistake() {

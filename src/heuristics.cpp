@@ -85,7 +85,52 @@ int pickByPoints(const State& s, const MoveList& list, const Heuristic& h) {
     return best;
 }
 
+// Readable description of one factor of a term, given the move's feature values.
+std::string describePart(int feature, const Features& f) {
+    auto n = [](double v) { return std::to_string(int(std::lround(v))); };
+    switch (feature) {
+        case kCapture: return "capture";
+        case kLeaveCentral: return "leave 8";
+        case kRosette: return "rosette";
+        case kEnter: return "enter";
+        case kBearOff: return "bear off";
+        case kOppWaiting: return n(f[kOppWaiting] * kPieces) + " of theirs waiting";
+        case kMyWaiting: return n(f[kMyWaiting] * kPieces) + " of yours waiting";
+        case kRiskTo: return "risk " + n(f[kRiskTo] * kRollTotal) + "/16 where you land";
+        case kRiskFrom: return "risk " + n(f[kRiskFrom] * kRollTotal) + "/16 where it stands";
+        case kPressure: return "pressure " + n(f[kPressure] * kRollTotal) + "/16";
+        case kExposure: return "exposure " + n(f[kExposure] * kRollTotal) + "/16";
+        case kBehindTo: return n(f[kBehindTo]) + " of theirs behind where you land";
+        case kBehindFrom: return n(f[kBehindFrom]) + " of theirs behind it now";
+        default: {
+            char buf[64];
+            std::snprintf(buf, sizeof buf, "%s=%.2f", kFeatureNames[size_t(feature)], double(f[size_t(feature)]));
+            return buf;
+        }
+    }
+}
+
 }  // namespace
+
+double explainMove(const Heuristic& h, const State& s, const Move& m, std::vector<ScorePart>& parts) {
+    parts.clear();
+    Features f = moveFeatures(s, m);
+    double total = 0;
+    for (const HeuristicTerm& t : h) {
+        if ((t.fromEq >= 0 && m.from != t.fromEq) || (t.toEq >= 0 && m.to != t.toEq)) continue;
+        double v = t.weight;
+        for (int k : t.features) v *= f[size_t(k)];
+        if (std::fabs(v) < 1e-9) continue;
+        std::string label;
+        auto add = [&](const std::string& piece) { label += (label.empty() ? "" : ", ") + piece; };
+        if (t.toEq >= 0) add(t.toEq == kExit ? "bear off" : "land on " + std::to_string(t.toEq));
+        if (t.fromEq >= 0) add(t.fromEq == 0 ? "enter a piece" : "move off " + std::to_string(t.fromEq));
+        for (int k : t.features) add(describePart(k, f));
+        parts.push_back({label, v});
+        total += v;
+    }
+    return total;
+}
 
 Heuristic heuristicFromWeights(const std::vector<double>& weights) {
     Heuristic h;

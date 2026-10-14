@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -58,7 +59,27 @@ std::string stateJson(const State& s) {
 }
 
 // Returns false (with an error message in out) if the query isn't a valid position.
-bool analyze(const Solver& solver, const std::map<std::string, std::string>& q, std::string& out) {
+std::string jsonString(const std::string& v) {
+    std::string out = "\"";
+    for (char c : v) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + "\"";
+}
+
+std::string cardJson(const Heuristic& card, const State& s, const Move& m) {
+    std::vector<ScorePart> parts;
+    double score = explainMove(card, s, m, parts);
+    auto pts = [](double v) { return num(std::round(v * 100) / 100); };  // drop float noise
+    std::string j = "{\"score\":" + pts(score) + ",\"parts\":[";
+    for (size_t i = 0; i < parts.size(); ++i)
+        j += (i ? "," : "") + std::string("[") + jsonString(parts[i].label) + "," + pts(parts[i].points) + "]";
+    return j + "]}";
+}
+
+bool analyze(const Solver& solver, const Heuristic* card, const std::map<std::string, std::string>& q,
+             std::string& out) {
     State s;
     int mw, tw;
     auto get = [&](const char* k) {
@@ -90,7 +111,8 @@ bool analyze(const Solver& solver, const std::map<std::string, std::string>& q, 
             j += "{\"from\":" + std::to_string(m.from) + ",\"to\":" + std::to_string(m.to) +
                  ",\"capture\":" + (m.capture ? "true" : "false") +
                  ",\"extra\":" + (m.extraTurn ? "true" : "false") +
-                 ",\"value\":" + num(solver.moveValue(s, m)) + ",\"after\":" + stateJson(after) + "}";
+                 ",\"value\":" + num(solver.moveValue(s, m)) + ",\"after\":" + stateJson(after) +
+                 (card ? ",\"card\":" + cardJson(*card, s, m) : std::string()) + "}";
         }
         j += "]}";
     }
@@ -134,7 +156,7 @@ void respond(int fd, int status, const std::string& type, const std::string& bod
     }
 }
 
-void handle(int fd, const Solver& solver, const std::string& webDir) {
+void handle(int fd, const Solver& solver, const Heuristic* card, const std::string& webDir) {
     std::string req;
     char buf[4096];
     while (req.find("\r\n\r\n") == std::string::npos && req.size() < 16384) {
@@ -152,7 +174,7 @@ void handle(int fd, const Solver& solver, const std::string& webDir) {
 
     if (path == "/api/analyze") {
         std::string body;
-        bool ok = analyze(solver, parseQuery(query), body);
+        bool ok = analyze(solver, card, parseQuery(query), body);
         return respond(fd, ok ? 200 : 400, "application/json", body);
     }
     if (path == "/") path = "/index.html";
@@ -168,7 +190,7 @@ void handle(int fd, const Solver& solver, const std::string& webDir) {
 
 }  // namespace
 
-int serve(const Solver& solver, int port, const std::string& webDir) {
+int serve(const Solver& solver, int port, const std::string& webDir, const Heuristic* card) {
     int sock = ::socket(AF_INET, SOCK_STREAM, 0);
     if (sock < 0) {
         std::perror("socket");
@@ -189,7 +211,7 @@ int serve(const Solver& solver, int port, const std::string& webDir) {
     while (true) {
         int fd = ::accept(sock, nullptr, nullptr);
         if (fd < 0) continue;
-        handle(fd, solver, webDir);
+        handle(fd, solver, card, webDir);
         ::close(fd);
     }
 }

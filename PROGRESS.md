@@ -204,6 +204,29 @@ away, which matches the win rates. Random play's *average* loss is under 1 pt be
 many decisions barely matter; that's why the first accuracy formula (100·e^(−avg/5))
 gave a random player 83 and was replaced.
 
+## External verification (2026-10-14)
+
+First check against published work (done only after our solution and certification were
+complete, at Jordan's request).
+
+| quantity | ours | published | match |
+|---|---|---|---|
+| positions, light/dark symmetry removed | 137,870,097 non-terminal + 43,839 finished = **137,913,936** | RoyalUr.net: **137,913,936** (275,827,872 with both sides to move) | exact |
+| same count, by formula | 137,913,936 | Numericana's formula Ur(7), evaluated: **137,913,936** (its printed table says 140,939,686, which its own formula doesn't give: apparently a slip on that page) | exact |
+| first-player win probability, perfect play | 0.515404732508 ± 2.5e-12 | "Perfect play wins 0.5154 from the start position" (a project using RoyalUr.net's published Finkel lookup table) | to the 4 digits published |
+| method | value iteration over "mini-games" split at scoring events, 64-bit floats | RoyalUr.net: value iteration, splitting at scoring events, 64-bit floats ("~3E-14%") | same approach |
+
+Differences: they store positions in a sorted key map (12 B/entry, 1.6 GB; 5 h on an M1
+after optimizations); we use a dense per-class index (8 B/state, 1.1 GB; ~14 min with 8
+threads). We also certified the policy with interval iteration, which we haven't seen
+published.
+
+Sources: royalur.net/solved, royalur.net/blog/solved, github.com/davidemascolini/RoyalGameOfUr_DDQN
+(README), numericana.com/answer/ur.htm, huggingface.co/sothatsit/RoyalUrModels.
+
+Possible stronger check (needs Jordan's OK for the download): compare every position
+against RoyalUr.net's published Finkel lookup table from Hugging Face.
+
 ## Practice UI v2 (2026-10-05)
 
 - Ratings: Live / After the game (hides every rating tag and both players' stats until
@@ -215,6 +238,9 @@ gave a random player 83 and was replaced.
   decision.
 - Ratings for both players (accuracy, avg loss, best %, total given away).
 - Settings persist in the browser.
+- (2026-10-14) "Show rule card scores": card points on each movable piece (★ = the card's
+  choice) and a panel itemizing every legal move's score; also shown in review, next to
+  the played and best moves.
 
 ## Teachable heuristics (first pass)
 

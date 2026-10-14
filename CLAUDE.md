@@ -8,10 +8,10 @@ probability of the player to move winning the game.
 
 ## Ground rules for Claude
 
-- **Do not look up existing solutions.** Do not web-search, fetch, or recall
-  published Ur solvers, solved win probabilities, strategy tables, or write-ups
-  (e.g. RoyalUr.net's solved-game work). Solve it from first principles. The user
-  may consult published results later to check our work; that is their call.
+- **External results:** the solution was built from first principles without consulting
+  published solutions. On 2026-10-14 Jordan asked to check it against the literature, so
+  published results (e.g. RoyalUr.net's solved Finkel game) may now be consulted to
+  *verify* our work; see "External verification" in PROGRESS.md.
 - General CS/algorithms knowledge (dynamic programming, value iteration, retrograde
   analysis, state encoding, etc.) is fair game.
 - The user wants to practice delegation to an agent: Claude may propose approaches
@@ -67,7 +67,8 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
   files `data/policy_X_Y.bin` (format in the header comment).
 - `src/sim.h`, `src/sim.cpp`: Monte Carlo play with optimal/random/greedy policies.
 - `src/main.cpp`: the `ur` CLI (solve, check, sim, query, stats, calibrate, serve, dump; run `./build/ur` for usage).
-- `src/server.h`, `src/server.cpp`: local HTTP server for the practice UI; `/api/analyze` JSON.
+- `src/server.h`, `src/server.cpp`: local HTTP server for the practice UI; `/api/analyze` JSON
+  (includes rule-card scores from `heuristics/card.model` when present).
 - `web/`: practice UI (plain HTML/CSS/JS, no build step). All rules/values come from the
   server; the JS only draws, rolls dice and keeps score.
 - `src/features.h`, `src/heuristics.h` (+ .cpp): move features, `ur dataset`, `ur heval`

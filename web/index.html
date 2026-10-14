@@ -69,6 +69,12 @@
         </label>
         <label><input type="checkbox" id="showWin" checked> Show win probability</label>
         <label><input type="checkbox" id="showBest" checked> Show best move after a mistake</label>
+        <label><input type="checkbox" id="showCard"> Show rule card scores</label>
+      </div>
+
+      <div id="cardPanel" class="card-panel" hidden>
+        <h2>Rule card <span class="hint-text">points per move (heuristics/README.md); ★ = the card's choice</span></h2>
+        <ol id="cardList"></ol>
       </div>
     </section>
 

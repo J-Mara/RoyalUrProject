@@ -515,7 +515,12 @@ int serveUi(int port) {
         std::fprintf(stderr, "the full game must be solved first (ur solve 7)\n");
         return 1;
     }
-    return serve(solver, port, "web");
+    // The rule card (heuristics/README.md) is optional; the UI shows its scores if present.
+    Heuristic card;
+    std::string error;
+    bool haveCard = loadHeuristic("heuristics/card.model", card, error);
+    if (!haveCard) std::fprintf(stderr, "no rule card scores: %s\n", error.c_str());
+    return serve(solver, port, "web", haveCard ? &card : nullptr);
 }
 
 // One line per state of class (x, y): my board, their board (14-bit masks, bit sq-1),

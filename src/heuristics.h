@@ -31,6 +31,15 @@ Heuristic heuristicFromWeights(const std::vector<double>& weights);
 // Blank lines and lines starting with # are ignored. Returns false on errors.
 bool loadHeuristic(const std::string& path, Heuristic& h, std::string& error);
 
+// One applicable term of a heuristic for a specific move: a readable label (e.g.
+// "land on 8", "leave 8, risk 4/16 where you land") and the points it contributes.
+struct ScorePart {
+    std::string label;
+    double points;
+};
+// Total score of move m in s and the non-zero terms that make it up.
+double explainMove(const Heuristic& h, const State& s, const Move& m, std::vector<ScorePart>& parts);
+
 // A point-system player: plays the legal move with the highest total of its terms
 // (ties go to the move from the most advanced square). Plays `games` games against
 // the optimal player (seats alternate) and prints its average loss per decision,

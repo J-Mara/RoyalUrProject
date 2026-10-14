@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "heuristics.h"
 #include "solver.h"
 
 namespace ur {
@@ -17,6 +18,7 @@ namespace ur {
 //   {"value":0.51,"rolls":[{"roll":1,"prob":0.25,"moves":[{"from":0,"to":1,
 //     "capture":false,"extra":false,"value":0.50,
 //     "after":{"mine":"1","theirs":"-","mw":6,"tw":7}}]}, ...]}
-int serve(const Solver& solver, int port, const std::string& webDir);
+//   If a rule card is given, each move also gets "card":{"score":31,"parts":[["land on 8",28],...]}.
+int serve(const Solver& solver, int port, const std::string& webDir, const Heuristic* card);
 
 }  // namespace ur
