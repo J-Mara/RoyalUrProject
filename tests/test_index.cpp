@@ -2,6 +2,7 @@
 #include <vector>
 
 #include "index.h"
+#include "rgu.h"
 #include "test_framework.h"
 
 using namespace ur;
@@ -104,4 +105,19 @@ TEST(states_from_random_games_round_trip) {
         }
     }
     CHECK_EQ(bad, 0L);
+}
+
+TEST(rgu_keys_match_royalur_encoding) {
+    // Spot values from RoyalUr.net's published Finkel table (data/external/finkel_f64.rgu):
+    // the start position has key 7<<25 | 7<<28 (empty board, 7 waiting each).
+    State start;
+    CHECK_EQ(rguKey(start), (7u << 25) | (7u << 28));
+    // Square 4 is safe-lane bit 0, square 13 bit 5; light (mover) lane sits at bit 19.
+    State s = start;
+    s.board[0] = uint16_t(1u << 3);  // mover on square 4
+    s.waiting[0] = 6;
+    CHECK_EQ(rguKey(s), (1u << 19) | (7u << 25) | (6u << 28));
+    s.board[1] = uint16_t(1u << 12);  // opponent on square 13
+    s.waiting[1] = 6;
+    CHECK_EQ(rguKey(s), (1u << 5) | (1u << 19) | (6u << 25) | (6u << 28));
 }

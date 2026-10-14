@@ -74,6 +74,7 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
 - `src/features.h`, `src/heuristics.h` (+ .cpp): move features, `ur dataset`, `ur heval`
   (heuristic model files). `tools/heuristics.py`, `fit_terms.py`, `ladder.py`, `card.py`:
   heuristic analysis; results in `heuristics/README.md`.
+- `src/rgu.h`, `src/rgu.cpp`: `ur import-rgu`, RoyalUr.net lookup-table import (cross-check only).
 - `tools/verify_small.py`: independent Python rules + policy iteration on small classes.
 - `tools/compare_values.py`: max difference between value files in two data dirs.
 - `PROGRESS.md`: running log of results and decisions.

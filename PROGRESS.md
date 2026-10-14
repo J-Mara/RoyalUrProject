@@ -224,8 +224,22 @@ published.
 Sources: royalur.net/solved, royalur.net/blog/solved, github.com/davidemascolini/RoyalGameOfUr_DDQN
 (README), numericana.com/answer/ur.htm, huggingface.co/sothatsit/RoyalUrModels.
 
-Possible stronger check (needs Jordan's OK for the download): compare every position
-against RoyalUr.net's published Finkel lookup table from Hugging Face.
+**Full comparison with RoyalUr.net's published table** (Jordan approved the download):
+`finkel_f64.rgu` from huggingface.co/sothatsit/RoyalUrModels (1,654,704,494 bytes,
+SHA-256 6591260c998f70d20a6b80c895eb48951aa41ae5af07a6b65bdba41248234769; header: bell
+path, four binary dice, 7 pieces, safe rosettes, rosettes grant rolls, captures don't,
+training precision 2.84e-14 %). `ur import-rgu` (src/rgu.cpp) maps each of our states to
+their key (format from the RoyalUr-Java/Python sources) and writes their values in our
+format to `data/royalur/`.
+
+| check | result |
+|---|---|
+| our 137,870,097 states found in their table | **all**, 0 missing (their other 21,919 entries are positions where the player to move has already lost) |
+| start position | theirs 51.54047325085236 %, ours 0.515404732508 |
+| max \|our value − theirs\| over all states | **5.2e-13** (our proven error bound: 2.4e-12) |
+| best move from their values vs our certified policy (`policycheck`) | **551,480,388 / 551,480,388 identical** |
+
+So two independent solutions agree completely.
 
 ## Practice UI v2 (2026-10-05)
 

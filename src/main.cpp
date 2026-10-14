@@ -13,6 +13,7 @@
 #include "features.h"
 #include "heuristics.h"
 #include "index.h"
+#include "rgu.h"
 #include "server.h"
 #include "sim.h"
 #include "solver.h"
@@ -46,6 +47,7 @@ void usage() {
                  "  ur calibrate [games=20000] [T,T,...]\n"
                  "                              loss/best-move/win stats of softmax bots vs optimal\n"
                  "  ur serve [port=8765]        practice UI at http://localhost:PORT (run from repo root)\n"
+                 "  ur import-rgu FILE DIR       convert a RoyalUr.net f64 Finkel table into value files in DIR\n"
                  "  ur dump X Y                 print every state of class (X, Y) with its value\n";
 }
 
@@ -549,6 +551,10 @@ int main(int argc, char** argv) {
     }
     std::string cmd = argv[1];
     if (cmd == "query" && argc == 6) return query(argv);
+    if (cmd == "import-rgu" && argc == 4) {
+        Indexer ix;
+        return importRgu(ix, argv[2], argv[3]);
+    }
     if (cmd == "dataset" && argc == 5) return dataset(std::atol(argv[2]), std::atof(argv[3]), argv[4]);
     if (cmd == "heval" && argc == 4) return heval(std::atol(argv[2]), argv[3]);
     if (cmd == "certify")
