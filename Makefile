@@ -34,9 +34,10 @@ $(BUILD)/ur_tests: $(OBJ_TESTS) $(OBJ_LIB)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 	$(SIGN)
 
+# -iquote (not -I): src/features.h must not shadow glibc's <features.h>.
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) -Isrc -c $< -o $@
+	$(CXX) $(CXXFLAGS) -iquote src -c $< -o $@
 
 test: $(BUILD)/ur_tests
 	./$(BUILD)/ur_tests
