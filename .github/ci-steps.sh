@@ -8,5 +8,5 @@ make test CXX="$CXX"
 ./build/ur check 3
 ./build/ur sim 3 20000
 # An independent Python implementation must agree on the smallest classes.
-pip install -r tools/requirements.txt
+python3 -m pip install -r tools/requirements.txt
 python3 tools/verify_small.py
