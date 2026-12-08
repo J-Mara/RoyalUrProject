@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:  # "Run workflow" button on the Actions tab
 
 jobs:
   linux:
@@ -21,10 +22,11 @@ jobs:
         run: CXX=${{ matrix.cxx }} ./.github/ci-steps.sh
 
   # GitHub provides macOS runners free only for public repositories, so this job is
-  # skipped while the repository is private.
+  # skipped while the repository is private. It uses the Intel macOS pool: jobs on the
+  # Apple-silicon pool (macos-latest) were repeatedly never assigned a runner.
   macos:
     if: ${{ !github.event.repository.private }}
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     name: macos / clang
     steps:
       - uses: actions/checkout@v5
