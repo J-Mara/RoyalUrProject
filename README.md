@@ -65,6 +65,10 @@ evaluation, table import, and more).
 `./build/ur serve` starts a local server (127.0.0.1 only) that loads the solved values
 and serves a browser UI:
 
+![The practice app mid-game: board with move win probabilities and rule-card scores, a
+mistake explained, both players' ratings, and the rule card's breakdown of each
+move](docs/practice-app.jpg)
+
 - play a bot at seven calibrated strengths, from perfect down to random, each labelled
   with its measured win rate against perfect play;
 - every move rated (Best … Blunder) by how much win probability it gave up, with an

@@ -273,3 +273,20 @@ keep pieces on 1–3 and 13 as reserves; pressure counts.
 - Explore strategy questions with `ur query` / `ur stats` (e.g. when is it right to
   give up the central rosette, how often captures are wrong).
 - Optional cleanup: update the Command Line Tools and drop the codesign workaround.
+
+## Release preparation (2026-12-08)
+
+- README rewritten as the front page; `docs/RESULTS.md` written as the full write-up;
+  this log moved from `PROGRESS.md`; MIT license; `tools/requirements.txt`.
+- Build made portable: system C++ compiler by default, `codesign` only on macOS, and
+  `-iquote src` instead of `-Isrc` (with `-Isrc`, `src/features.h` shadowed glibc's
+  `<features.h>` and broke every Linux build, found by the new CI).
+- GitHub Actions CI: `-Werror` build, `make test`, a solve and check of the games with
+  up to 3 pieces, and `tools/verify_small.py`, on Ubuntu with g++ and clang++ (both
+  pass) and on macOS.
+- **Fresh-clone reproduction** of commit ebe302b on the M2 (36 min end to end): clean
+  build, 26/26 tests, full solve (V(start) = 0.515404732508), `ur certify`: 526,203,867 /
+  526,203,867 decisions certified (smallest margin 4.005e-11, widest bound 4.244e-12,
+  |V − V*| ≤ 2.35e-12), `policycheck` 0 / 551,480,388 differences, values within
+  1.3e-13 of the original solve and 5.3e-13 of RoyalUr.net's table, all 49 policy files
+  byte-identical to the original run, and the independent Python verifier: ALL MATCH.
