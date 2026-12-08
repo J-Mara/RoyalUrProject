@@ -9,9 +9,9 @@ probability of the player to move winning the game.
 ## Ground rules for Claude
 
 - **External results:** the solution was built from first principles without consulting
-  published solutions. On 2026-10-14 Jordan asked to check it against the literature, so
+  published solutions. On 2026-10-14 the author asked to check it against the literature, so
   published results (e.g. RoyalUr.net's solved Finkel game) may now be consulted to
-  *verify* our work; see "External verification" in PROGRESS.md.
+  *verify* our work; see "External verification" in docs/lab-notebook.md.
 - General CS/algorithms knowledge (dynamic programming, value iteration, retrograde
   analysis, state encoding, etc.) is fair game.
 - The user wants to practice delegation to an agent: Claude may propose approaches
@@ -77,7 +77,8 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
 - `src/rgu.h`, `src/rgu.cpp`: `ur import-rgu`, RoyalUr.net lookup-table import (cross-check only).
 - `tools/verify_small.py`: independent Python rules + policy iteration on small classes.
 - `tools/compare_values.py`: max difference between value files in two data dirs.
-- `PROGRESS.md`: running log of results and decisions.
+- `docs/RESULTS.md`: the write-up; `docs/lab-notebook.md`: chronological log of results
+  and decisions (append new work there).
 - `tests/test_rules.cpp`: targeted tests per rule.
 - `tests/test_index.cpp`, `tests/test_solver.cpp`, `tests/test_certify.cpp`: index
   bijection; solver regression; certifier brackets verified values on small classes.

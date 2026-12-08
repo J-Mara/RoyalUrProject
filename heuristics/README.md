@@ -23,7 +23,7 @@ as in the practice UI) from the 50s–60s into the 70s.
 |---|---|---|---|
 | random moves | 0.94 | 41% | 10 |
 | "capture > rosette > bear off > advance" | 1.03 | 36% | 8 |
-| Jordan (a few UI games) | | ~70s % | 50s–60s |
+| the author (a few UI games) | | ~70s % | 50s–60s |
 | simple 7-number point system | 0.21 | 75% | 60 |
 | **rule card below** | **0.177** | **77%** | **64** |
 | ladder step 5 (5 concepts, exact weights) | 0.162 | 78% | 67 |
@@ -93,7 +93,7 @@ What the numbers say in words:
 - Adding up ~5 numbers per candidate move is work at the board; the principles above
   are the part to internalize, the card is for checking yourself while learning.
 - What will help *you* most depends on your own mistakes, which needs your games
-  (see suggested next steps in PROGRESS.md).
+  (see possible next steps in docs/lab-notebook.md).
 
 ## Files
 

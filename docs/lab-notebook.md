@@ -1,7 +1,8 @@
-# Progress log
+# Lab notebook
 
-Autonomous run started 2026-10-02 while Jordan was at lunch. Newest status at the top
-of "Status"; details below.
+The chronological development log, kept while the project was built (October 2026). It
+records results, checks and decisions as they happened, including dead ends. For the
+polished write-up see [RESULTS.md](RESULTS.md).
 
 ## Status
 
@@ -207,7 +208,7 @@ gave a random player 83 and was replaced.
 ## External verification (2026-10-14)
 
 First check against published work (done only after our solution and certification were
-complete, at Jordan's request).
+complete, at the author's request).
 
 | quantity | ours | published | match |
 |---|---|---|---|
@@ -224,7 +225,7 @@ published.
 Sources: royalur.net/solved, royalur.net/blog/solved, github.com/davidemascolini/RoyalGameOfUr_DDQN
 (README), numericana.com/answer/ur.htm, huggingface.co/sothatsit/RoyalUrModels.
 
-**Full comparison with RoyalUr.net's published table** (Jordan approved the download):
+**Full comparison with RoyalUr.net's published table** (download approved by the author):
 `finkel_f64.rgu` from huggingface.co/sothatsit/RoyalUrModels (1,654,704,494 bytes,
 SHA-256 6591260c998f70d20a6b80c895eb48951aa41ae5af07a6b65bdba41248234769; header: bell
 path, four binary dice, 7 pieces, safe rosettes, rosettes grant rolls, captures don't,
@@ -264,13 +265,11 @@ concepts reach 70. The dominant lessons: land on 8 whenever possible and never l
 into danger; capture (especially early); take the side rosettes; avoid landing on 5–7;
 keep pieces on 1–3 and 13 as reserves; pressure counts.
 
-## Suggested next steps (for Jordan)
+## Possible next steps
 
-- Personalize heuristics: save your UI games (server-side), categorize your mistakes by
-  which card rule would have fixed them, and train on your actual weak spots.
+- Personalize heuristics: save UI games (server-side), categorize your mistakes by
+  which card rule would have fixed them, and train on a player's actual weak spots.
 - "Coach" in review: explain why the best move beats yours in terms of the card's rules.
 - Explore strategy questions with `ur query` / `ur stats` (e.g. when is it right to
   give up the central rosette, how often captures are wrong).
-- Compare against published results when you're ready (CLAUDE.md still forbids me
-  from looking them up).
 - Optional cleanup: update the Command Line Tools and drop the codesign workaround.

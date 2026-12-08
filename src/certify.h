@@ -10,7 +10,7 @@
 //   pass       = [1 - hi(flip s), 1 - lo(flip s)]
 //   lo'(s) = sum_r p(r) max_m moveBounds.lo - kSlack,  hi'(s) = ... .hi + kSlack
 // V* is the unique fixed point of the Bellman equation (the game ends with probability
-// 1 under all strategies; see PROGRESS.md), the update is monotone, so if the bounds
+// 1 under all strategies; see docs/RESULTS.md), the update is monotone, so if the bounds
 // contain V* before an update they contain it after, whatever order states are
 // updated in and whatever (old or new) neighbour bounds a parallel sweep reads.
 // kSlack covers floating-point rounding: one update is ~10 IEEE operations on values

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cxx: g++ }
+          - { os: ubuntu-latest, cxx: clang++ }
+          - { os: macos-latest, cxx: c++ }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }} / ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (warnings are errors)
+        run: make CXX=${{ matrix.cxx }} CXXFLAGS="-std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror -MMD -MP -pthread"
+      - name: Unit, differential and regression tests
+        run: make test CXX=${{ matrix.cxx }}
+      - name: Solve the games with up to 3 pieces and check them
+        run: |
+          ./build/ur solve 3 1e-13 2
+          ./build/ur check 3
+          ./build/ur sim 3 20000
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Independent Python solver agrees on the smallest classes
+        run: |
+          pip install -r tools/requirements.txt
+          python3 tools/verify_small.py

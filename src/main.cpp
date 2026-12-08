@@ -47,7 +47,7 @@ void usage() {
                  "  ur calibrate [games=20000] [T,T,...]\n"
                  "                              loss/best-move/win stats of softmax bots vs optimal\n"
                  "  ur serve [port=8765]        practice UI at http://localhost:PORT (run from repo root)\n"
-                 "  ur import-rgu FILE DIR       convert a RoyalUr.net f64 Finkel table into value files in DIR\n"
+                 "  ur import-rgu FILE DIR      convert a RoyalUr.net f64 Finkel table into value files in DIR\n"
                  "  ur dump X Y                 print every state of class (X, Y) with its value\n";
 }
 

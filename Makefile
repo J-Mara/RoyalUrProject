@@ -1,8 +1,18 @@
-# Ad-hoc re-signing after link works around the old (clang 12) linker producing
-# binaries that current macOS kills on launch. Harmless once the toolchain is updated.
-CXX      := clang++
+# Any C++17 compiler works (tested with Apple clang 12, recent clang and g++).
+# `make CXX=g++` to choose one; the default is the system's c++.
+ifeq ($(origin CXX),default)
+CXX := c++
+endif
 CXXFLAGS := -std=c++17 -O3 -Wall -Wextra -Wpedantic -MMD -MP -pthread
 BUILD    := build
+
+# On macOS, ad-hoc re-sign after linking: binaries from older Apple linkers (e.g. clang 12)
+# are otherwise killed on launch by current macOS. A no-op elsewhere.
+ifeq ($(shell uname -s),Darwin)
+SIGN = codesign -s - -f $@ 2>/dev/null
+else
+SIGN = @true
+endif
 
 SRC_LIB   := $(filter-out src/main.cpp,$(wildcard src/*.cpp))
 SRC_MAIN  := src/main.cpp
@@ -18,11 +28,11 @@ all: $(BUILD)/ur $(BUILD)/ur_tests
 
 $(BUILD)/ur: $(OBJ_MAIN) $(OBJ_LIB)
 	$(CXX) $(CXXFLAGS) $^ -o $@
-	codesign -s - -f $@ 2>/dev/null
+	$(SIGN)
 
 $(BUILD)/ur_tests: $(OBJ_TESTS) $(OBJ_LIB)
 	$(CXX) $(CXXFLAGS) $^ -o $@
-	codesign -s - -f $@ 2>/dev/null
+	$(SIGN)
 
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
