@@ -181,6 +181,10 @@ solution was developed without consulting published results.
 
 ## 7. Reproducing
 
+The tables themselves can be downloaded (`tools/fetch_tables.sh`, formats in
+[DATA.md](DATA.md)) and checked with `./build/ur check 7` and `./build/ur policycheck`.
+To recompute everything instead:
+
 ```bash
 make && make test                 # ~5 s
 ./build/ur solve 7                # ~14 min on 8 cores, writes data/values_*.bin (1.1 GB)

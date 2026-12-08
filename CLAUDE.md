@@ -75,6 +75,8 @@ The rules engine must implement exactly this. If any case is ambiguous, ask; don
   (heuristic model files). `tools/heuristics.py`, `fit_terms.py`, `ladder.py`, `card.py`:
   heuristic analysis; results in `heuristics/README.md`.
 - `src/rgu.h`, `src/rgu.cpp`: `ur import-rgu`, RoyalUr.net lookup-table import (cross-check only).
+- `tools/fetch_tables.sh`: download the solved tables from the GitHub release;
+  `docs/DATA.md` documents the table formats.
 - `tools/verify_small.py`: independent Python rules + policy iteration on small classes.
 - `tools/compare_values.py`: max difference between value files in two data dirs.
 - `docs/RESULTS.md`: the write-up; `docs/lab-notebook.md`: chronological log of results

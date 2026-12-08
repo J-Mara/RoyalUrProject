@@ -34,10 +34,20 @@ and 1.5 GB of disk for the solved tables. Python 3 with numpy for the analysis s
 
 ```bash
 make && make test        # build, then 26 tests (~5 s)
-./build/ur solve         # solve the full game: ~14 min on 8 cores, writes data/ (1.1 GB)
-./build/ur certify       # optional: prove the policy optimal (~25 min)
+tools/fetch_tables.sh    # download the solved tables (932 MB, checksummed) into data/
 ./build/ur serve         # practice app at http://localhost:8765 (run from the repo root)
 ```
+
+Or compute the tables yourself instead of downloading them:
+
+```bash
+./build/ur solve         # solve the full game: ~14 min on 8 cores, writes data/ (1.1 GB)
+./build/ur certify       # prove the policy optimal and write it out (~25 min)
+```
+
+Only want the best moves? `tools/fetch_tables.sh policy` is a 24 MB download. The
+tables' formats are documented in [docs/DATA.md](docs/DATA.md), so they can be used
+without this project's code.
 
 Look at any position: your pieces' squares, the opponent's, then how many of each are
 waiting to enter (`-` for none).
@@ -106,8 +116,8 @@ Details and numbers: [docs/RESULTS.md](docs/RESULTS.md).
 | `web/` | the practice app (plain HTML/CSS/JS, no build step) |
 | `tools/` | Python: independent verifier, value comparison, heuristic fitting |
 | `heuristics/` | fitted rule card and other heuristic models, with [their write-up](heuristics/README.md) |
-| `docs/` | [RESULTS.md](docs/RESULTS.md) (write-up), [lab-notebook.md](docs/lab-notebook.md) (development log) |
-| `data/` | generated tables (not committed) |
+| `docs/` | [RESULTS.md](docs/RESULTS.md) (write-up), [DATA.md](docs/DATA.md) (table formats), [lab-notebook.md](docs/lab-notebook.md) (development log) |
+| `data/` | solved tables, downloaded or generated (not committed) |
 
 ## Related work
 
