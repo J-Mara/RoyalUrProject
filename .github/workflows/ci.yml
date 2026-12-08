@@ -5,31 +5,31 @@ on:
   pull_request:
 
 jobs:
-  build-and-test:
+  linux:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-latest, cxx: g++ }
-          - { os: ubuntu-latest, cxx: clang++ }
-          - { os: macos-latest, cxx: c++ }
-    runs-on: ${{ matrix.os }}
-    name: ${{ matrix.os }} / ${{ matrix.cxx }}
+        cxx: [g++, clang++]
+    runs-on: ubuntu-latest
+    name: ubuntu / ${{ matrix.cxx }}
     steps:
       - uses: actions/checkout@v5
-      - name: Build (warnings are errors)
-        run: make CXX=${{ matrix.cxx }} CXXFLAGS="-std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror -MMD -MP -pthread"
-      - name: Unit, differential and regression tests
-        run: make test CXX=${{ matrix.cxx }}
-      - name: Solve the games with up to 3 pieces and check them
-        run: |
-          ./build/ur solve 3 1e-13 2
-          ./build/ur check 3
-          ./build/ur sim 3 20000
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Independent Python solver agrees on the smallest classes
-        run: |
-          pip install -r tools/requirements.txt
-          python3 tools/verify_small.py
+      - name: Build, test, small solve, independent Python check
+        run: CXX=${{ matrix.cxx }} ./.github/ci-steps.sh
+
+  # GitHub provides macOS runners free only for public repositories, so this job is
+  # skipped while the repository is private.
+  macos:
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-latest
+    name: macos / clang
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build, test, small solve, independent Python check
+        run: CXX=c++ ./.github/ci-steps.sh
